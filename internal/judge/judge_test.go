@@ -153,3 +153,62 @@ func TestNothingToDo(t *testing.T) {
 		t.Errorf("res=%v err=%v", res, err)
 	}
 }
+
+func TestDigestRefreshesOnceAndSends(t *testing.T) {
+	e := newEnv(t, nil)
+	e.j.MorningAt, e.j.NightAt = "07:00", "20:00"
+	*e.now = time.Date(2026, 11, 28, 7, 0, 30, 0, time.UTC)
+	refreshed := 0
+	e.j.Refresh = func(context.Context) error {
+		refreshed++
+		return e.j.Store.Update(func(s *store.State) error {
+			s.HopeCache.Assignments = []hope.Assignment{a(1, time.Date(2026, 11, 28, 23, 59, 0, 0, time.UTC))}
+			return nil
+		})
+	}
+	digests := func() []notify.Notification {
+		var out []notify.Notification
+		for _, n := range e.sender.got {
+			if n.Kind == "digest_morning" {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	e.j.Tick(context.Background(), nil)
+	if d := digests(); refreshed != 1 || len(d) != 1 {
+		t.Fatalf("refreshed=%d digests=%+v", refreshed, d)
+	}
+	if l := digests()[0].Lines; len(l) != 1 || l[0] != "・23:59 課題［］" {
+		t.Errorf("取り直した課題で一覧を作る: %q", l)
+	}
+	// 次の分：一覧は送信済みなので取り直さない（同じ課題の 24 時間前通知は別に届く）
+	*e.now = e.now.Add(time.Minute)
+	e.j.Tick(context.Background(), nil)
+	if refreshed != 1 || len(digests()) != 1 {
+		t.Errorf("2 回目は取り直しも一覧の送信もしない: refreshed=%d digests=%d", refreshed, len(digests()))
+	}
+}
+
+func TestDigestRefreshErrorStillSends(t *testing.T) {
+	e := newEnv(t, nil)
+	e.j.NightAt = "20:00"
+	*e.now = time.Date(2026, 11, 28, 21, 0, 0, 0, time.UTC)
+	e.j.Refresh = func(context.Context) error { return errors.New("HOPE が落ちている") }
+	e.j.Tick(context.Background(), nil)
+	if len(e.sender.got) != 1 || e.sender.got[0].Kind != "digest_night" {
+		t.Errorf("取り直せなくても保存済みの課題で送る: %+v", e.sender.got)
+	}
+}
+
+func TestDigestOffAndOutsideWindow(t *testing.T) {
+	e := newEnv(t, nil)
+	e.j.MorningAt = ""                                       // off
+	e.j.NightAt = "20:00"                                    //
+	*e.now = time.Date(2026, 11, 28, 23, 30, 0, 0, time.UTC) // 20:00 + 3h を過ぎた
+	e.j.Refresh = func(context.Context) error { t.Error("呼ばない"); return nil }
+	e.j.Tick(context.Background(), nil)
+	if len(e.sender.got) != 0 {
+		t.Errorf("送らない: %+v", e.sender.got)
+	}
+}

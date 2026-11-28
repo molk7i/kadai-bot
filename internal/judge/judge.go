@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/molk7i/kadai-bot/internal/deadline"
+	"github.com/molk7i/kadai-bot/internal/digest"
+	"github.com/molk7i/kadai-bot/internal/hope"
 	"github.com/molk7i/kadai-bot/internal/notify"
 	"github.com/molk7i/kadai-bot/internal/store"
 )
@@ -33,6 +35,12 @@ type Judge struct {
 	Location   *time.Location
 	Now        func() time.Time
 	Log        *slog.Logger
+
+	// 朝・夜の一覧（"07:00" の形。空なら送らない）
+	MorningAt string
+	NightAt   string
+	// Refresh は一覧を作る直前に HOPE から取り直す（取得ループ 1 回分）。nil なら取り直さない。
+	Refresh func(ctx context.Context) error
 }
 
 // Tick は締切前通知を判定して送る。extra は取得ループなどが作った通知（一緒に送る）。
@@ -44,6 +52,7 @@ func (j *Judge) Tick(ctx context.Context, extra []notify.Notification) ([]notify
 	cands := deadline.Plan(cache.Assignments, j.Thresholds, now, j.Location)
 
 	ns := append([]notify.Notification(nil), extra...)
+	ns = append(ns, j.digests(ctx, now)...)
 	var submitted []int
 	for _, c := range cands {
 		if !j.Router.NeedsSending(c.Notification) {
@@ -69,6 +78,33 @@ func (j *Judge) Tick(ctx context.Context, extra []notify.Notification) ([]notify
 		return nil, nil
 	}
 	return j.Router.Deliver(ctx, ns)
+}
+
+// digests は朝・夜の一覧の時刻なら一覧を作る。作る直前に HOPE から取り直す（FR-12〜14）。
+func (j *Judge) digests(ctx context.Context, now time.Time) []notify.Notification {
+	var out []notify.Notification
+	for _, d := range []struct {
+		kind  digest.Kind
+		clock string
+	}{{digest.Morning, j.MorningAt}, {digest.Night, j.NightAt}} {
+		scheduled, ok := digest.Due(d.clock, now, j.Location)
+		if !ok {
+			continue
+		}
+		probe := notify.Notification{Kind: string(d.kind), Key: digest.Key(d.kind, scheduled), ExpiresAt: scheduled.Add(digest.Window)}
+		if !j.Router.NeedsSending(probe) {
+			continue // 送信済み（取り直しもしない）
+		}
+		if j.Refresh != nil {
+			if err := j.Refresh(ctx); err != nil {
+				j.logger().Warn("一覧の前の取り直しに失敗しました。保存済みの課題で一覧を作ります", "err", err)
+			}
+		}
+		var list []hope.Assignment
+		j.Store.View(func(s *store.State) { list = s.HopeCache.Assignments })
+		out = append(out, digest.Build(d.kind, list, scheduled, now, j.Location))
+	}
+	return out
 }
 
 // removeFromCache は提出済みの課題をキャッシュから消す（次の取得まで毎分確認しにいかないように）。
