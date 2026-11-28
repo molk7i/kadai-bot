@@ -1,0 +1,146 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/molk7i/kadai-bot/internal/fetch"
+	"github.com/molk7i/kadai-bot/internal/hope"
+	"github.com/molk7i/kadai-bot/internal/judge"
+	"github.com/molk7i/kadai-bot/internal/notify"
+	"github.com/molk7i/kadai-bot/internal/store"
+)
+
+// CycleTimeout は 1 回の確認処理の制限時間（NFR-REL-04）。
+const CycleTimeout = 2 * time.Minute
+
+// Runner は取得ループ（既定 20 分）と判定ループ（1 分）を回す。
+type Runner struct {
+	Fetcher       *fetch.Fetcher
+	Judge         *judge.Judge
+	Router        *notify.Router
+	Store         *store.Store
+	FetchInterval time.Duration
+	Now           func() time.Time
+	Log           *slog.Logger
+
+	lastFetch time.Time
+	lastPrune time.Time
+	pending   []notify.Notification // 取得ループが作った通知（送り終わるまで持っておく）
+}
+
+// Setup は Judge が一覧の前に取り直せるようにつなぐ。Runner を作ったら一度呼ぶ。
+func (r *Runner) Setup() {
+	r.Judge.Refresh = func(ctx context.Context) error { return r.fetch(ctx) }
+}
+
+// Run は ctx が終わるまで回し続ける（常駐）。
+func (r *Runner) Run(ctx context.Context) error {
+	for {
+		r.Cycle(ctx)
+		// 次の「分」の 2 秒後まで待つ（毎分ほぼ同じタイミングで判定する）
+		now := r.Now()
+		next := now.Truncate(time.Minute).Add(time.Minute + 2*time.Second)
+		t := time.NewTimer(next.Sub(now))
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			r.Log.Info("停止します")
+			return nil
+		case <-t.C:
+		}
+	}
+}
+
+// Cycle は 1 分ごとの処理。必要なら取得し、判定して送る。once でも使う。
+func (r *Runner) Cycle(parent context.Context) {
+	ctx, cancel := context.WithTimeout(parent, CycleTimeout)
+	defer cancel()
+	now := r.Now()
+
+	if r.lastFetch.IsZero() || now.Sub(r.lastFetch) >= r.FetchInterval {
+		if err := r.fetch(ctx); err != nil && !isTokenError(err) {
+			r.Log.Warn("HOPE から取得できませんでした。保存済みの課題で判定を続けます", "err", err)
+		}
+	}
+
+	r.dropFinished(now)
+	results, err := r.Judge.Tick(ctx, r.pending)
+	for _, res := range results {
+		r.Log.Info("送信しました", "送り先", res.Dest, "件数", res.Sent, "予定", res.Pending)
+	}
+	if err != nil {
+		r.Log.Error("送信に失敗しました。次の分に再送します", "err", err)
+	}
+	r.dropFinished(r.Now())
+
+	if now.Sub(r.lastPrune) >= 24*time.Hour {
+		if err := r.Store.Update(func(s *store.State) error { s.Prune(now); return nil }); err == nil {
+			r.lastPrune = now
+		}
+	}
+}
+
+// fetch は取得ループ 1 回分。トークンの状態が変わったら通知を作って pending に入れる。
+func (r *Runner) fetch(ctx context.Context) error {
+	now := r.Now()
+	res, err := r.Fetcher.Fetch(ctx)
+	r.lastFetch = now
+	switch res.Token {
+	case fetch.TokenExpired:
+		r.Log.Warn("HOPE のトークンが無効です", "err", err)
+		r.pending = append(r.pending, TokenExpiredNotice(now))
+	case fetch.TokenRecovered:
+		r.Log.Info("HOPE のトークンが有効になりました")
+		r.pending = append(r.pending, TokenRecoveredNotice(now))
+	}
+	if err == nil {
+		r.Log.Info("HOPE から取得しました", "課題", res.Assignments)
+	}
+	return err
+}
+
+// dropFinished は送り終わった・期限切れの通知を pending から外す。
+func (r *Runner) dropFinished(now time.Time) {
+	kept := r.pending[:0]
+	for _, n := range r.pending {
+		if !n.Expired(now) && r.Router.NeedsSending(n) {
+			kept = append(kept, n)
+		}
+	}
+	r.pending = kept
+}
+
+func isTokenError(err error) bool {
+	return errors.Is(err, hope.ErrInvalidToken) || errors.Is(err, hope.ErrNoToken)
+}
+
+// TokenExpiredNotice はトークン切れの通知（FR-06）。
+func TokenExpiredNotice(now time.Time) notify.Notification {
+	return notify.Notification{
+		Kind:  "token_expired",
+		Key:   "token:expired:" + now.Format("2006-01-02T15:04"),
+		Title: "🔑 HOPE のトークンが切れました",
+		Lines: []string{
+			"新しい課題の取得が止まっています（保存済みの課題の締切通知は続けます）。",
+			"サーバーで次を実行して、取り直してください。",
+			"cd ~/apps/kadai-bot && docker compose run --rm kadai-bot token",
+		},
+		Level:     notify.High,
+		ExpiresAt: now.Add(7 * 24 * time.Hour),
+	}
+}
+
+// TokenRecoveredNotice はトークンが有効に戻ったときの通知。
+func TokenRecoveredNotice(now time.Time) notify.Notification {
+	return notify.Notification{
+		Kind:      "token_expired",
+		Key:       "token:recovered:" + now.Format("2006-01-02T15:04"),
+		Title:     "✅ HOPE のトークンが有効になりました",
+		Lines:     []string{"課題の取得を再開しました。"},
+		Level:     notify.Low,
+		ExpiresAt: now.Add(24 * time.Hour),
+	}
+}

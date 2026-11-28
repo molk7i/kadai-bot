@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -30,6 +31,12 @@ func main() {
 		"token-url": withConfig(runTokenURL),
 		"preview": withConfig(func(cfg *config.Config, _ cli.Command, out, _ io.Writer) error {
 			return runPreview(ctx, cfg, out)
+		}),
+		"run": withConfig(func(cfg *config.Config, c cli.Command, out, errw io.Writer) error {
+			return runService(ctx, cfg, c, out, false)
+		}),
+		"once": withConfig(func(cfg *config.Config, c cli.Command, out, errw io.Writer) error {
+			return runService(ctx, cfg, c, out, true)
 		}),
 	}
 	os.Exit(cli.Run(os.Args[1:], handlers, os.Stdout, os.Stderr))
@@ -84,4 +91,29 @@ func runPreview(ctx context.Context, cfg *config.Config, out io.Writer) error {
 	tf := token.File{Path: cfg.HopeTokenFile}
 	client := hope.New(cfg.MoodleURL, tf.Provider(cfg.MoodleToken))
 	return app.Preview(ctx, client, cfg.TargetModules, cfg.Location, time.Now(), out)
+}
+
+// runService は常駐（run）または 1 回だけ（once）確認・通知する。
+func runService(ctx context.Context, cfg *config.Config, c cli.Command, out io.Writer, once bool) error {
+	dry := c.Opts.DryRun
+	if !dry {
+		if err := cfg.RequireNotifier(); err != nil {
+			return err
+		}
+	}
+	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	r, cleanup, err := app.Build(cfg, dry, out, log)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	if dry {
+		fmt.Fprintln(out, "-dry-run: 実際には送りません。状態ファイルも変更しません。")
+	}
+	log.Info("起動しました", "設定", cfg.Summary(), "once", once, "dry-run", dry)
+	if once {
+		r.Cycle(ctx)
+		return nil
+	}
+	return r.Run(ctx)
 }
