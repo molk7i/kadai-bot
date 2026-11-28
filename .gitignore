@@ -1,0 +1,22 @@
+# 秘密情報
+.env
+secrets/
+hope_token
+
+# 状態ファイル
+state.json
+state.json.tmp
+reminders.json
+inferred.json
+data/
+
+# ビルド成果物
+/kadai-bot
+/bin/
+*.exe
+
+# エディタ・OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
