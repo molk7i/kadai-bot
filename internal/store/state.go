@@ -1,0 +1,117 @@
+// Package store はアプリの状態（state.json）を保存・読み込みする。
+// 形式は docs/03-specification.md の 8.1。
+package store
+
+import (
+	"time"
+
+	"github.com/molk7i/kadai-bot/internal/hope"
+)
+
+// Version は state.json の形式の版。
+const Version = 1
+
+// State はアプリの状態。
+type State struct {
+	Version int `json:"version"`
+
+	// Sent は送り先（"discord" / "line"）ごとの送信済みの記録。キーは重複防止キー、値は送信日時。
+	Sent map[string]map[string]time.Time `json:"sent"`
+
+	// HopeCache は HOPE から最後に取得した課題（FR-01, FR-07）。
+	HopeCache HopeCache `json:"hope_cache"`
+
+	// HopeToken はトークンの状態（常駐側が書く）。
+	HopeToken TokenState `json:"hope_token"`
+
+	// TokenAlerted はトークン切れを通知済みか（FR-06）。
+	TokenAlerted bool `json:"token_alerted"`
+
+	// 新しい課題の検知（FR-04）
+	KnownCourses map[int]bool    `json:"known_courses"`
+	KnownItems   map[string]bool `json:"known_items"`
+	LastScan     time.Time       `json:"last_scan,omitzero"`
+
+	// LINE（M3 で使う）
+	LinePending *LinePending `json:"line_pending,omitempty"`
+	LineUsage   LineUsage    `json:"line_usage"`
+}
+
+// HopeCache は HOPE から取得した課題の一覧。
+type HopeCache struct {
+	FetchedAt   time.Time         `json:"fetched_at,omitzero"`
+	Assignments []hope.Assignment `json:"assignments"`
+}
+
+// TokenState はトークンについて常駐側が記録すること（FR-58）。
+type TokenState struct {
+	LastValidAt  time.Time `json:"last_valid_at,omitzero"` // 最後に有効と確認した日時
+	ExpiredAt    time.Time `json:"expired_at,omitzero"`    // 失効を検知した日時
+	LifetimeDays float64   `json:"lifetime_days,omitempty"`
+}
+
+// LinePending は送信中（再送待ち）の LINE の Push（FR-32）。中身は M3 で決める。
+type LinePending struct {
+	RetryKey  string    `json:"retry_key"`
+	CreatedAt time.Time `json:"created_at"`
+	Items     []any     `json:"items"`
+}
+
+// LineUsage は当月の LINE の送信数（FR-33）。
+type LineUsage struct {
+	Month string `json:"month,omitempty"` // "2026-11"
+	Count int    `json:"count"`
+	Limit int    `json:"limit,omitempty"`
+	Mode  string `json:"mode,omitempty"` // "normal" / "saving" / "stopped"
+}
+
+// New は空の状態を返す。
+func New() *State {
+	s := &State{Version: Version}
+	s.ensure()
+	return s
+}
+
+// ensure は nil の map を作る（古いファイルや手で編集したファイルへの備え）。
+func (s *State) ensure() {
+	if s.Sent == nil {
+		s.Sent = map[string]map[string]time.Time{}
+	}
+	if s.KnownCourses == nil {
+		s.KnownCourses = map[int]bool{}
+	}
+	if s.KnownItems == nil {
+		s.KnownItems = map[string]bool{}
+	}
+}
+
+// WasSent は dest に key を送信済みか。
+func (s *State) WasSent(dest, key string) bool {
+	_, ok := s.Sent[dest][key]
+	return ok
+}
+
+// MarkSent は dest に key を送信済みとして記録する。
+func (s *State) MarkSent(dest, key string, at time.Time) {
+	if s.Sent[dest] == nil {
+		s.Sent[dest] = map[string]time.Time{}
+	}
+	s.Sent[dest][key] = at
+}
+
+// SentRetention は送信済みの記録を残す期間。
+const SentRetention = 14 * 24 * time.Hour
+
+// Prune は古い送信済みの記録を消す。
+func (s *State) Prune(now time.Time) {
+	for dest, m := range s.Sent {
+		for key, at := range m {
+			if now.Sub(at) > SentRetention {
+				delete(m, key)
+			}
+		}
+		if len(m) == 0 {
+			delete(s.Sent, dest)
+		}
+	}
+}
