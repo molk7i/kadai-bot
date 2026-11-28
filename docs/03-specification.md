@@ -325,7 +325,7 @@ func (h *Handler) Handle(ctx context.Context, req Request) (Response, bool)
 
 ```json
 {
-  "version": 2,
+  "version": 1,
   "sent": {
     "discord": { "deadline:123:1764341940:1h": "2026-11-28T22:59:30+09:00" },
     "line":    { "digest:morning:2026-11-28":  "2026-11-28T07:00:12+09:00" }
@@ -338,25 +338,23 @@ func (h *Handler) Handle(ctx context.Context, req Request) (Response, bool)
   "line_usage": { "month": "2026-11", "count": 87, "limit": 200, "mode": "normal" },
   "hope_cache": {
     "fetched_at": "2026-11-28T22:40:00+09:00",
-    "events": [ { "id": 123, "cmid": 12345, "name": "レポート課題3", "course": "情報システム論",
-                  "due": "2026-11-28T23:59:00+09:00", "url": "…" } ]
+    "assignments": [ { "id": 123, "cmid": 12345, "instance": 678, "module": "assign", "name": "レポート課題3",
+                       "course_id": 7, "course": "情報システム論", "due": "2026-11-28T23:59:00+09:00", "url": "…" } ]
   },
   "hope_token": {
-    "obtained_at": "2026-11-01T10:00:00+09:00",
-    "last_valid_at": "2026-11-28T22:40:00+09:00",
-    "expired_at": null,
-    "lifetime_days": null,
-    "passport": "…"
+    "last_valid_at": "2026-11-28T22:40:00+09:00"
   },
   "token_alerted": false,
   "known_courses": { "1234": true },
   "known_items": { "assign:5678": true },
-  "last_scan": 1764340000
+  "last_scan": "2026-11-28T22:00:00+09:00"
 }
 ```
 
-- 書き込みは `state.json.tmp` に書いてから置き換え（NFR-REL-02）
-- `version` が 1（参考実装の形式）なら、読み込み時に移行する（`sent` を `discord` 側へ移す）
+- 書き込みは一時ファイル（`state.json.tmp-…`）に書いてから置き換え、パーミッションは 600（NFR-REL-02）
+- 値が無い項目（`hope_token.expired_at`、`lifetime_days` など）は省略される
+- `version` はファイル形式の版。知らない版なら起動を止める（将来形式を変えるときは、ここで移行処理を書く）
+- `sent` の記録は、送信から 14 日たったら削除する
 
 ### 8.2 reminders.json
 
@@ -477,7 +475,7 @@ cd ~/apps/kadai-bot && git pull && docker compose up -d --build
 | トークン | `--stdin` の受け取り、ファイルの読み直し、寿命の推定と予告 |
 | ルーター | 偽の Sender で「片方失敗」「期限切れ」「重複」を確認 |
 | LINE 送信 | `httptest` で 200 / 409 / 429 / 500 / 400 を返し、再送とモード遷移を確認 |
-| 状態ファイル | v1 → v2 の移行、アトミック書き込み |
+| 状態ファイル | 保存と読み込み、アトミック書き込み、壊れたファイル・知らない版の扱い |
 | 結合 | `-dry-run once` を本番トークンで実行し、目視確認 |
 
 ## 14. 開発の進め方（GitHub）
