@@ -2,14 +2,76 @@
 package main
 
 import (
+	"context"
+	"fmt"
+	"io"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 	_ "time/tzdata" // distroless などタイムゾーン情報が無い環境でも Asia/Tokyo を使えるようにする
 
+	"github.com/molk7i/kadai-bot/internal/app"
 	"github.com/molk7i/kadai-bot/internal/cli"
+	"github.com/molk7i/kadai-bot/internal/config"
+	"github.com/molk7i/kadai-bot/internal/token"
 )
 
 func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	// 各コマンドは Issue ごとに実装して、ここに登録していく。
-	handlers := map[string]cli.Handler{}
+	handlers := map[string]cli.Handler{
+		"token": withConfig(func(cfg *config.Config, c cli.Command, out, errw io.Writer) error {
+			return runToken(ctx, cfg, c, out, errw)
+		}),
+		"token-url": withConfig(runTokenURL),
+	}
 	os.Exit(cli.Run(os.Args[1:], handlers, os.Stdout, os.Stderr))
+}
+
+// withConfig は .env と環境変数から設定を読んでからコマンドを実行する。
+func withConfig(fn func(cfg *config.Config, c cli.Command, out, errw io.Writer) error) cli.Handler {
+	return func(c cli.Command, out, errw io.Writer) error {
+		if err := config.LoadDotEnv(c.Opts.EnvPath); err != nil {
+			return fmt.Errorf("%s を読めません: %w", c.Opts.EnvPath, err)
+		}
+		cfg, err := config.Load(nil)
+		if err != nil {
+			return err
+		}
+		return fn(cfg, c, out, errw)
+	}
+}
+
+func tokenCmd(cfg *config.Config) *app.TokenCmd {
+	return &app.TokenCmd{
+		SiteURL: cfg.MoodleURL,
+		File:    token.File{Path: cfg.HopeTokenFile},
+		Verify:  app.HOPEVerifier(cfg.MoodleURL),
+		Now:     time.Now,
+	}
+}
+
+func runToken(ctx context.Context, cfg *config.Config, c cli.Command, out, errw io.Writer) error {
+	tc := tokenCmd(cfg)
+	for _, a := range c.Args {
+		switch a {
+		case "--stdin", "-stdin":
+			return tc.FromStdin(ctx, os.Stdin, out, errw)
+		default:
+			return fmt.Errorf("token: 不明な引数 %q（使えるのは --stdin だけです）", a)
+		}
+	}
+	return tc.Interactive(ctx, os.Stdin, out, errw)
+}
+
+func runTokenURL(cfg *config.Config, _ cli.Command, out, _ io.Writer) error {
+	u, err := tokenCmd(cfg).NewLaunchURL()
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(out, u)
+	return nil
 }
