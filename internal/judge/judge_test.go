@@ -1,0 +1,155 @@
+package judge
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/molk7i/kadai-bot/internal/hope"
+	"github.com/molk7i/kadai-bot/internal/notify"
+	"github.com/molk7i/kadai-bot/internal/store"
+)
+
+type fakeChecker struct {
+	submitted map[int]bool
+	err       error
+	calls     []int
+}
+
+func (f *fakeChecker) Submitted(_ context.Context, id int) (bool, error) {
+	f.calls = append(f.calls, id)
+	return f.submitted[id], f.err
+}
+
+type recSender struct{ got []notify.Notification }
+
+func (r *recSender) Name() string { return notify.Discord }
+func (r *recSender) Send(_ context.Context, ns []notify.Notification) ([]string, error) {
+	var keys []string
+	for _, n := range ns {
+		r.got = append(r.got, n)
+		keys = append(keys, n.Key)
+	}
+	return keys, nil
+}
+
+type all struct{}
+
+func (all) Has(string) bool { return true }
+
+type env struct {
+	j       *Judge
+	checker *fakeChecker
+	sender  *recSender
+	now     *time.Time
+}
+
+func newEnv(t *testing.T, list []hope.Assignment) env {
+	st, err := store.Open(filepath.Join(t.TempDir(), "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Update(func(s *store.State) error { s.HopeCache.Assignments = list; return nil })
+	now := time.Date(2026, 11, 28, 22, 59, 0, 0, time.UTC)
+	nowFn := func() time.Time { return now }
+	snd := &recSender{}
+	ch := &fakeChecker{submitted: map[int]bool{}}
+	return env{
+		j: &Judge{
+			Store:      st,
+			Router:     &notify.Router{Routes: []notify.Route{{Sender: snd, Events: all{}}}, Store: st, Now: nowFn},
+			Checker:    ch,
+			Thresholds: []time.Duration{24 * time.Hour, time.Hour},
+			Location:   time.UTC,
+			Now:        nowFn,
+		},
+		checker: ch, sender: snd, now: &now,
+	}
+}
+
+func a(id int, due time.Time) hope.Assignment {
+	return hope.Assignment{EventID: id, InstanceID: id * 10, Name: "課題", Due: due}
+}
+
+func TestSendsAndChecksOnlyOnce(t *testing.T) {
+	e := newEnv(t, nil)
+	e.j.Store.Update(func(s *store.State) error {
+		s.HopeCache.Assignments = []hope.Assignment{a(1, e.now.Add(30*time.Minute)), a(2, e.now.Add(48*time.Hour))}
+		return nil
+	})
+	if _, err := e.j.Tick(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.sender.got) != 1 || e.sender.got[0].Kind != "deadline_1h" {
+		t.Fatalf("1 時間前だけ送る: %+v", e.sender.got)
+	}
+	if len(e.checker.calls) != 1 || e.checker.calls[0] != 10 {
+		t.Errorf("送る直前に assignid=10 を確認: %v", e.checker.calls)
+	}
+	// 次の分：送信済みなので HOPE に確認しにいかない
+	*e.now = e.now.Add(time.Minute)
+	e.j.Tick(context.Background(), nil)
+	if len(e.checker.calls) != 1 || len(e.sender.got) != 1 {
+		t.Errorf("2 回目は確認も送信もしない: calls=%v sent=%d", e.checker.calls, len(e.sender.got))
+	}
+}
+
+func TestSubmittedIsSkippedAndRemoved(t *testing.T) {
+	e := newEnv(t, nil)
+	e.j.Store.Update(func(s *store.State) error {
+		s.HopeCache.Assignments = []hope.Assignment{a(1, e.now.Add(30*time.Minute)), a(2, e.now.Add(48*time.Hour))}
+		return nil
+	})
+	e.checker.submitted[10] = true
+	e.j.Tick(context.Background(), nil)
+	if len(e.sender.got) != 0 {
+		t.Errorf("提出済みには送らない: %+v", e.sender.got)
+	}
+	var left []hope.Assignment
+	e.j.Store.View(func(s *store.State) { left = s.HopeCache.Assignments })
+	if len(left) != 1 || left[0].EventID != 2 {
+		t.Errorf("提出済みはキャッシュから消す: %+v", left)
+	}
+	*e.now = e.now.Add(time.Minute)
+	e.j.Tick(context.Background(), nil)
+	if len(e.checker.calls) != 1 {
+		t.Errorf("消したので次の分は確認しない: %v", e.checker.calls)
+	}
+}
+
+func TestCheckErrorStillSends(t *testing.T) {
+	e := newEnv(t, nil)
+	e.j.Store.Update(func(s *store.State) error {
+		s.HopeCache.Assignments = []hope.Assignment{a(1, e.now.Add(30*time.Minute))}
+		return nil
+	})
+	e.checker.err = errors.New("HOPE が落ちている")
+	if _, err := e.j.Tick(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.sender.got) != 1 {
+		t.Error("確認できなくても送る")
+	}
+}
+
+func TestExtraNotificationsAreSent(t *testing.T) {
+	e := newEnv(t, nil)
+	extra := notify.Notification{Kind: "token_expired", Key: "token:2026-11-28", Title: "トークン切れ"}
+	e.j.Tick(context.Background(), []notify.Notification{extra})
+	if len(e.sender.got) != 1 || e.sender.got[0].Key != "token:2026-11-28" {
+		t.Errorf("取得ループの通知も一緒に送る: %+v", e.sender.got)
+	}
+	if len(e.checker.calls) != 0 {
+		t.Error("締切前通知以外は提出確認しない")
+	}
+}
+
+func TestNothingToDo(t *testing.T) {
+	e := newEnv(t, nil)
+	res, err := e.j.Tick(context.Background(), nil)
+	if err != nil || res != nil || len(e.checker.calls) != 0 {
+		t.Errorf("res=%v err=%v", res, err)
+	}
+}

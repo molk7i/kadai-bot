@@ -191,3 +191,24 @@ func TestEmptyKeyIsIgnored(t *testing.T) {
 		t.Error("キーの無い通知は送らない（重複を防げないため）")
 	}
 }
+
+func TestNeedsSending(t *testing.T) {
+	e := newEnv(t)
+	x := n("deadline_1h", "x")
+	if !e.r.NeedsSending(x) {
+		t.Error("未送信なら true")
+	}
+	e.line.failAfter = 0
+	e.r.Deliver(context.Background(), []Notification{x})
+	if !e.r.NeedsSending(x) {
+		t.Error("LINE がまだなら true")
+	}
+	e.line.failAfter = -1
+	e.r.Deliver(context.Background(), []Notification{x})
+	if e.r.NeedsSending(x) {
+		t.Error("全部送ったら false")
+	}
+	if e.r.NeedsSending(n("unknown_kind", "y")) == false {
+		t.Error("Discord は all なので true")
+	}
+}

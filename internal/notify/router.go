@@ -61,6 +61,17 @@ func (r *Router) Deliver(ctx context.Context, ns []Notification) ([]Result, erro
 	return results, errors.Join(errs...)
 }
 
+// NeedsSending は、n をまだ送っていない送り先が 1 つでもあるか（送る直前の確認を省くのに使う）。
+func (r *Router) NeedsSending(n Notification) bool {
+	now := r.Now()
+	for _, rt := range r.Routes {
+		if len(r.pendingFor(rt.Sender.Name(), rt.Events, []Notification{n}, now)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // pendingFor は dest に送るべき通知を選ぶ。
 func (r *Router) pendingFor(dest string, events EventFilter, ns []Notification, now time.Time) []Notification {
 	var out []Notification
