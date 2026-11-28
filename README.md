@@ -14,3 +14,13 @@ HOPE（公立はこだて未来大学の Moodle）の未提出の課題を、締
 ## 参考
 
 - [KurenNagata/hope-notifier](https://github.com/KurenNagata/hope-notifier)：HOPE と Discord をつなぐ Bot。設計と API の使い方を参考にしています
+
+## 開発
+
+```bash
+go test ./...                 # テスト
+go run ./cmd/kadai-bot -h     # 使い方
+docker compose build          # イメージのビルド
+```
+
+進め方は [開発の進め方](docs/development.md) を参照。
