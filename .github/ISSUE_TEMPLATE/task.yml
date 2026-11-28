@@ -1,0 +1,31 @@
+name: 作業
+description: 機能の追加・土台づくりなどの作業
+labels: ["type:feature"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目的
+      description: なぜこの作業が必要か
+    validations:
+      required: true
+  - type: textarea
+    id: todo
+    attributes:
+      label: やること
+      value: |
+        - [ ] 
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: 完了条件
+      description: 何ができたら終わりか
+    validations:
+      required: true
+  - type: input
+    id: reqs
+    attributes:
+      label: 関連する要件 ID
+      placeholder: 例）FR-01, NFR-SEC-03

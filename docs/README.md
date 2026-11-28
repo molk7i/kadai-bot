@@ -8,6 +8,7 @@ HOPE（公立はこだて未来大学の Moodle）の未提出の課題を、締
 | [02 要件定義書](02-requirements-definition.md) | 機能要件（FR）・非機能要件（NFR）と要求との対応 |
 | [03 仕様書](03-specification.md) | 構成、処理の流れ、通知の種類、LINE/Discord 送信、データ、設定、デプロイ、開発の進め方 |
 | [04 拡張機能の検討](04-extensions.md) | v1.0 以降の候補と評価、ロードマップ |
+| [開発の進め方](development.md) | カンバンの使い方、ブランチ・PR・ラベルの決まりごと |
 
 ## ID の付け方
 
