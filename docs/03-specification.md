@@ -111,7 +111,18 @@ sequenceDiagram
 
 ### 3.3 HOPE トークンの扱い
 
-**保存場所**：`/data/secrets/hope_token`（パーミッション 600）。`.env` の `MOODLE_TOKEN` は、ファイルが無いときの初期値としてだけ使う。
+**保存場所**
+
+| ファイル | 中身 | 書くもの |
+|---|---|---|
+| `/data/secrets/hope_token` | トークン（600） | `token` コマンド |
+| `/data/secrets/hope_token.json` | 取得日時、確認できた名前、ログイン URL の passport（600） | `token` / `token-url` コマンド |
+| `/data/state.json` の `hope_token` | 最後に有効と確認した日時、失効を検知した日時、寿命 | 常駐側 |
+
+- `token` コマンドは常駐中のアプリと別の処理として動くため、`state.json` には書かない（同時に書いて記録が消えるのを防ぐ）
+- `.env` の `MOODLE_TOKEN` は、トークンファイルが無いときの初期値としてだけ使う
+- 保存する前に HOPE で名前を取得して確認し、使えないトークンでは上書きしない
+- passport は 24 時間たったら署名の確認に使わない。署名が合わなくても、HOPE で確認できれば警告を出して保存する
 
 **取り直しの流れ（FR-57）**
 
@@ -132,7 +143,7 @@ sequenceDiagram
   K->>U: 「◯◯さんとして再設定しました」
 ```
 
-- ログイン URL は `kadai-bot token-url` が作る（`/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=…&urlscheme=moodlemobile`）。`passport` はサーバーに保存し、戻ってきたトークンの署名確認に使う
+- ログイン URL は `kadai-bot token-url` が作る（`/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=…&urlscheme=moodlemobile`）。`passport` は `hope_token.json` に保存し、戻ってきたトークンの署名確認に使う
 - ハンドラーは `tools/token-handler/` に置く
   - Windows：`HKCU\Software\Classes\moodlemobile` に登録する PowerShell スクリプト
   - Mac：URL スキームを登録した小さなアプリ（AppleScript）
