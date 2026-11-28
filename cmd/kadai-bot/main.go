@@ -14,6 +14,7 @@ import (
 	"github.com/molk7i/kadai-bot/internal/app"
 	"github.com/molk7i/kadai-bot/internal/cli"
 	"github.com/molk7i/kadai-bot/internal/config"
+	"github.com/molk7i/kadai-bot/internal/hope"
 	"github.com/molk7i/kadai-bot/internal/token"
 )
 
@@ -27,6 +28,9 @@ func main() {
 			return runToken(ctx, cfg, c, out, errw)
 		}),
 		"token-url": withConfig(runTokenURL),
+		"preview": withConfig(func(cfg *config.Config, _ cli.Command, out, _ io.Writer) error {
+			return runPreview(ctx, cfg, out)
+		}),
 	}
 	os.Exit(cli.Run(os.Args[1:], handlers, os.Stdout, os.Stderr))
 }
@@ -74,4 +78,10 @@ func runTokenURL(cfg *config.Config, _ cli.Command, out, _ io.Writer) error {
 	}
 	fmt.Fprintln(out, u)
 	return nil
+}
+
+func runPreview(ctx context.Context, cfg *config.Config, out io.Writer) error {
+	tf := token.File{Path: cfg.HopeTokenFile}
+	client := hope.New(cfg.MoodleURL, tf.Provider(cfg.MoodleToken))
+	return app.Preview(ctx, client, cfg.TargetModules, cfg.Location, time.Now(), out)
 }
