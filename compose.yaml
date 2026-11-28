@@ -1,0 +1,13 @@
+services:
+  kadai-bot:
+    build: .
+    image: kadai-bot:local
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      TZ: Asia/Tokyo
+    volumes:
+      # データはサーバーのルールに合わせて /mnt/data/apps/kadai-bot に置く
+      - /mnt/data/apps/kadai-bot:/data
+    restart: unless-stopped
+    # ports は書かない（外からの接続を受けない。NFR-SEC-01）
