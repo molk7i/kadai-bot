@@ -243,3 +243,23 @@ func TestAssignmentsInvalidToken(t *testing.T) {
 		t.Errorf("トークン無効を判別できる: %v", err)
 	}
 }
+
+func TestSubmitted(t *testing.T) {
+	tests := map[string]bool{
+		`{"lastattempt":{"submission":{"status":"submitted"}}}`:                                   true,
+		`{"lastattempt":{"submission":{"status":"new"}}}`:                                         false,
+		`{"lastattempt":{"submission":{"status":"draft"}}}`:                                       false,
+		`{"lastattempt":{"submission":{"status":"new"},"teamsubmission":{"status":"submitted"}}}`: true,
+		`{"lastattempt":{}}`: false,
+	}
+	for resp, want := range tests {
+		var gotID string
+		c, _ := newTest(t, map[string]func(*http.Request) string{
+			"mod_assign_get_submission_status": func(r *http.Request) string { gotID = r.PostForm.Get("assignid"); return resp },
+		})
+		got, err := c.Submitted(context.Background(), 678)
+		if err != nil || got != want || gotID != "678" {
+			t.Errorf("%s → %v %v (assignid=%s)", resp, got, err, gotID)
+		}
+	}
+}
