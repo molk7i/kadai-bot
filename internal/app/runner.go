@@ -8,6 +8,7 @@ import (
 
 	"github.com/molk7i/kadai-bot/internal/fetch"
 	"github.com/molk7i/kadai-bot/internal/hope"
+	"github.com/molk7i/kadai-bot/internal/infer"
 	"github.com/molk7i/kadai-bot/internal/items"
 	"github.com/molk7i/kadai-bot/internal/judge"
 	"github.com/molk7i/kadai-bot/internal/notify"
@@ -31,6 +32,8 @@ type Runner struct {
 	Budget *line.Budget
 	// Scanner は新しい課題を調べる（1 時間ごと）。nil なら調べない
 	Scanner *items.Scanner
+	// Inferrer は調べた課題の説明文から締切を読み取る。nil なら読み取らない
+	Inferrer *infer.Inferrer
 
 	lastFetch time.Time
 	lastPrune time.Time
@@ -138,6 +141,13 @@ func (r *Runner) fetch(ctx context.Context) error {
 		} else {
 			r.Log.Info("新しい課題を調べました", "全課題", len(sr.Assignments), "新しい課題", len(sr.Notifications))
 			r.pending = append(r.pending, sr.Notifications...)
+			if r.Inferrer != nil {
+				ns, ierr := r.Inferrer.Update(sr.Assignments, sr.First)
+				if ierr != nil {
+					r.Log.Warn("説明文の締切を記録できませんでした", "err", ierr)
+				}
+				r.pending = append(r.pending, ns...)
+			}
 		}
 	}
 	return nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -210,5 +211,36 @@ func TestDigestOffAndOutsideWindow(t *testing.T) {
 	e.j.Tick(context.Background(), nil)
 	if len(e.sender.got) != 0 {
 		t.Errorf("送らない: %+v", e.sender.got)
+	}
+}
+
+func TestInferredDeadlinesAreNotified(t *testing.T) {
+	e := newEnv(t, nil)
+	e.j.Store.Update(func(s *store.State) error {
+		s.Inferred["assign:5"] = &store.Inferred{No: 1, AssignID: 5, Name: "推定の課題", Due: e.now.Add(30 * time.Minute)}
+		s.Inferred["assign:6"] = &store.Inferred{No: 2, AssignID: 6, Name: "取り消した", Due: e.now.Add(30 * time.Minute), Removed: true}
+		return nil
+	})
+	e.j.Tick(context.Background(), nil)
+	if len(e.sender.got) != 1 || !strings.Contains(e.sender.got[0].Lines[0], "推定の課題（説明文から推定）") {
+		t.Fatalf("推定締切でも 1 時間前を送る: %+v", e.sender.got)
+	}
+	if len(e.checker.calls) != 1 || e.checker.calls[0] != 5 {
+		t.Errorf("assignid=5 で提出確認: %v", e.checker.calls)
+	}
+}
+
+func TestSubmittedInferredIsStopped(t *testing.T) {
+	e := newEnv(t, nil)
+	e.j.Store.Update(func(s *store.State) error {
+		s.Inferred["assign:5"] = &store.Inferred{No: 1, AssignID: 5, Name: "推定", Due: e.now.Add(30 * time.Minute)}
+		return nil
+	})
+	e.checker.submitted[5] = true
+	e.j.Tick(context.Background(), nil)
+	var removed bool
+	e.j.Store.View(func(s *store.State) { removed = s.Inferred["assign:5"].Removed })
+	if len(e.sender.got) != 0 || !removed {
+		t.Errorf("提出済みなら送らず、推定を止める: sent=%d removed=%v", len(e.sender.got), removed)
 	}
 }

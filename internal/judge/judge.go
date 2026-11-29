@@ -11,6 +11,7 @@ import (
 	"github.com/molk7i/kadai-bot/internal/deadline"
 	"github.com/molk7i/kadai-bot/internal/digest"
 	"github.com/molk7i/kadai-bot/internal/hope"
+	"github.com/molk7i/kadai-bot/internal/infer"
 	"github.com/molk7i/kadai-bot/internal/notify"
 	"github.com/molk7i/kadai-bot/internal/store"
 )
@@ -46,10 +47,7 @@ type Judge struct {
 // Tick は締切前通知を判定して送る。extra は取得ループなどが作った通知（一緒に送る）。
 func (j *Judge) Tick(ctx context.Context, extra []notify.Notification) ([]notify.Result, error) {
 	now := j.Now()
-	var cache store.HopeCache
-	j.Store.View(func(s *store.State) { cache = s.HopeCache })
-
-	cands := deadline.Plan(cache.Assignments, j.Thresholds, now, j.Location)
+	cands := deadline.Plan(j.plannable(), j.Thresholds, now, j.Location)
 
 	ns := append([]notify.Notification(nil), extra...)
 	ns = append(ns, j.digests(ctx, now)...)
@@ -100,14 +98,22 @@ func (j *Judge) digests(ctx context.Context, now time.Time) []notify.Notificatio
 				j.logger().Warn("一覧の前の取り直しに失敗しました。保存済みの課題で一覧を作ります", "err", err)
 			}
 		}
-		var list []hope.Assignment
-		j.Store.View(func(s *store.State) { list = s.HopeCache.Assignments })
-		out = append(out, digest.Build(d.kind, list, scheduled, now, j.Location))
+		out = append(out, digest.Build(d.kind, j.plannable(), scheduled, now, j.Location))
 	}
 	return out
 }
 
+// plannable は通知の対象にする課題：HOPE のキャッシュ ＋ 説明文から読み取った締切。
+func (j *Judge) plannable() []hope.Assignment {
+	var out []hope.Assignment
+	j.Store.View(func(s *store.State) {
+		out = append(append(out, s.HopeCache.Assignments...), infer.Active(s)...)
+	})
+	return out
+}
+
 // removeFromCache は提出済みの課題をキャッシュから消す（次の取得まで毎分確認しにいかないように）。
+// 推定締切（EventID が負）なら、その推定を止める。
 func (j *Judge) removeFromCache(eventIDs []int) error {
 	drop := map[int]bool{}
 	for _, id := range eventIDs {
@@ -121,6 +127,11 @@ func (j *Judge) removeFromCache(eventIDs []int) error {
 			}
 		}
 		s.HopeCache.Assignments = kept
+		for _, e := range s.Inferred {
+			if drop[-e.AssignID] {
+				e.Removed = true
+			}
+		}
 		return nil
 	})
 }

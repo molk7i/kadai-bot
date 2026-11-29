@@ -32,9 +32,29 @@ type State struct {
 	KnownItems   map[string]bool `json:"known_items"`
 	LastScan     time.Time       `json:"last_scan,omitzero"`
 
+	// Inferred は説明文から読み取った締切（FR-05）。キーは "assign:{assignid}"
+	Inferred map[string]*Inferred `json:"inferred,omitempty"`
+	// InferredSeq は推定締切に付ける番号（「推定削除 3」で使う）の最後の値
+	InferredSeq int `json:"inferred_seq,omitempty"`
+
 	// LINE（M3 で使う）
 	LinePending *LinePending `json:"line_pending,omitempty"`
 	LineUsage   LineUsage    `json:"line_usage"`
+}
+
+// Inferred は説明文から読み取った締切 1 件。
+type Inferred struct {
+	No         int       `json:"no"` // 表示用の番号
+	AssignID   int       `json:"assign_id"`
+	CMID       int       `json:"cmid"`
+	Course     string    `json:"course"`
+	Name       string    `json:"name"`
+	URL        string    `json:"url"`
+	Due        time.Time `json:"due"`
+	HopeDue    time.Time `json:"hope_due,omitzero"` // HOPE にも締切があり、説明文のほうが早いとき
+	Snippet    string    `json:"snippet,omitempty"`
+	DetectedAt time.Time `json:"detected_at"`
+	Removed    bool      `json:"removed,omitempty"` // 「推定削除」で取り消した
 }
 
 // HopeCache は HOPE から取得した課題の一覧。
@@ -98,6 +118,9 @@ func (s *State) ensure() {
 	}
 	if s.KnownItems == nil {
 		s.KnownItems = map[string]bool{}
+	}
+	if s.Inferred == nil {
+		s.Inferred = map[string]*Inferred{}
 	}
 }
 

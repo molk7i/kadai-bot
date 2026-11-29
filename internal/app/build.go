@@ -9,6 +9,7 @@ import (
 	"github.com/molk7i/kadai-bot/internal/config"
 	"github.com/molk7i/kadai-bot/internal/fetch"
 	"github.com/molk7i/kadai-bot/internal/hope"
+	"github.com/molk7i/kadai-bot/internal/infer"
 	"github.com/molk7i/kadai-bot/internal/items"
 	"github.com/molk7i/kadai-bot/internal/judge"
 	"github.com/molk7i/kadai-bot/internal/notify"
@@ -87,6 +88,7 @@ func Build(cfg *config.Config, dryRun bool, out io.Writer, log *slog.Logger) (r 
 		Log:           log,
 		Budget:        budget,
 		Scanner:       &items.Scanner{Source: client, Store: st, Location: cfg.Location, Now: now, Log: log},
+		Inferrer:      &infer.Inferrer{Store: st, SiteURL: cfg.MoodleURL, Location: cfg.Location, Now: now},
 	}
 	r.Setup()
 	return r, cleanup, nil
