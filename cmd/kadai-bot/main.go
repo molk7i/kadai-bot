@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 	_ "time/tzdata" // distroless などタイムゾーン情報が無い環境でも Asia/Tokyo を使えるようにする
@@ -16,6 +17,8 @@ import (
 	"github.com/molk7i/kadai-bot/internal/cli"
 	"github.com/molk7i/kadai-bot/internal/config"
 	"github.com/molk7i/kadai-bot/internal/hope"
+	"github.com/molk7i/kadai-bot/internal/notify/line"
+	"github.com/molk7i/kadai-bot/internal/store"
 	"github.com/molk7i/kadai-bot/internal/token"
 )
 
@@ -41,6 +44,16 @@ func main() {
 				target = c.Args[0]
 			}
 			return app.SendTest(ctx, app.Senders(cfg), target, time.Now(), cfg.Location, out)
+		}),
+		"quota": withConfig(func(cfg *config.Config, _ cli.Command, out, _ io.Writer) error {
+			if !cfg.LINE.Enabled() {
+				return fmt.Errorf("LINE が設定されていません（LINE_CHANNEL_ACCESS_TOKEN と LINE_TO）")
+			}
+			st, err := store.Open(filepath.Join(cfg.DataDir, "state.json"))
+			if err != nil {
+				return err
+			}
+			return app.ShowQuota(ctx, line.NewClient(cfg.LINE.AccessToken), st, cfg.Location, time.Now(), out)
 		}),
 		"once": withConfig(func(cfg *config.Config, c cli.Command, out, errw io.Writer) error {
 			return runService(ctx, cfg, c, out, true)

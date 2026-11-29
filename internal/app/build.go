@@ -48,6 +48,7 @@ func Build(cfg *config.Config, dryRun bool, out io.Writer, log *slog.Logger) (r 
 	now := time.Now
 
 	router := &notify.Router{Store: st, Now: now}
+	var budget *line.Budget
 	if dryRun {
 		router.Routes = append(router.Routes,
 			notify.Route{Sender: &notify.DryRun{Dest: notify.Discord, Out: out}, Events: cfg.Discord.Events})
@@ -61,9 +62,12 @@ func Build(cfg *config.Config, dryRun bool, out io.Writer, log *slog.Logger) (r 
 				notify.Route{Sender: discord.New(cfg.Discord.WebhookURL), Events: cfg.Discord.Events})
 		}
 		if cfg.LINE.Enabled() {
+			client := line.NewClient(cfg.LINE.AccessToken)
+			budget = NewBudget(cfg, client, st, now)
 			router.Routes = append(router.Routes, notify.Route{
-				Sender: &line.Sender{Client: line.NewClient(cfg.LINE.AccessToken), To: cfg.LINE.To, Store: st, Now: now},
-				Events: cfg.LINE.Events,
+				Sender: &line.Sender{Client: client, To: cfg.LINE.To, Store: st, Now: now,
+					OnPush: budget.RecordPush, OnQuota: budget.MarkExhausted},
+				Events: budget.Filter(cfg.LINE.Events),
 			})
 		}
 	}
@@ -80,7 +84,18 @@ func Build(cfg *config.Config, dryRun bool, out io.Writer, log *slog.Logger) (r 
 		FetchInterval: cfg.FetchInterval,
 		Now:           now,
 		Log:           log,
+		Budget:        budget,
 	}
 	r.Setup()
 	return r, cleanup, nil
+}
+
+// NewBudget は LINE の送信数の管理を作る。節約モードで送るのは、いちばん短い締切前通知とトークン切れ。
+func NewBudget(cfg *config.Config, client *line.Client, st *store.Store, now func() time.Time) *line.Budget {
+	essential := []string{config.KindTokenExpired}
+	if n := len(cfg.RemindBefore); n > 0 {
+		essential = append([]string{config.DeadlineKind(cfg.RemindBefore[n-1])}, essential...)
+	}
+	return &line.Budget{Store: st, Client: client, Threshold: cfg.LINE.SavingThreshold,
+		Essential: essential, Location: cfg.Location, Now: now}
 }

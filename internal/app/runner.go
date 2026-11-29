@@ -10,6 +10,7 @@ import (
 	"github.com/molk7i/kadai-bot/internal/hope"
 	"github.com/molk7i/kadai-bot/internal/judge"
 	"github.com/molk7i/kadai-bot/internal/notify"
+	"github.com/molk7i/kadai-bot/internal/notify/line"
 	"github.com/molk7i/kadai-bot/internal/store"
 )
 
@@ -25,9 +26,12 @@ type Runner struct {
 	FetchInterval time.Duration
 	Now           func() time.Time
 	Log           *slog.Logger
+	// Budget は LINE の送信数の管理。LINE を使わないなら nil
+	Budget *line.Budget
 
 	lastFetch time.Time
 	lastPrune time.Time
+	lastQuota time.Time
 	pending   []notify.Notification // 取得ループが作った通知（送り終わるまで持っておく）
 }
 
@@ -66,6 +70,7 @@ func (r *Runner) Cycle(parent context.Context) {
 		}
 	}
 
+	r.checkQuota(ctx, now)
 	r.dropFinished(now)
 	results, err := r.Judge.Tick(ctx, r.pending)
 	for _, res := range results {
@@ -75,11 +80,33 @@ func (r *Runner) Cycle(parent context.Context) {
 		r.Log.Error("送信に失敗しました。次の分に再送します", "err", err)
 	}
 	r.dropFinished(r.Now())
+	r.checkQuota(ctx, time.Time{}) // 送信で上限に達したら、次の分を待たずに知らせる
 
 	if now.Sub(r.lastPrune) >= 24*time.Hour {
 		if err := r.Store.Update(func(s *store.State) error { s.Prune(now); return nil }); err == nil {
 			r.lastPrune = now
 		}
+	}
+}
+
+// QuotaInterval は LINE の上限と使用数を確認する間隔。
+const QuotaInterval = time.Hour
+
+// checkQuota は 1 時間ごとに LINE の上限と使用数を確認し、モードが変わったら Discord に知らせる。
+// now がゼロなら確認はせず、通知だけ作る。
+func (r *Runner) checkQuota(ctx context.Context, now time.Time) {
+	if r.Budget == nil {
+		return
+	}
+	if !now.IsZero() && (r.lastQuota.IsZero() || now.Sub(r.lastQuota) >= QuotaInterval) {
+		if err := r.Budget.Refresh(ctx); err != nil {
+			r.Log.Warn("LINE の送信数を確認できませんでした", "err", err)
+		}
+		r.lastQuota = now
+	}
+	if n, ok := r.Budget.Notice(); ok {
+		r.Log.Warn("LINE のモードが変わりました", "通知", n.Title)
+		r.pending = append(r.pending, n)
 	}
 }
 
