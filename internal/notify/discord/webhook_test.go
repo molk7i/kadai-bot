@@ -170,3 +170,12 @@ func TestContextCancelDuringWait(t *testing.T) {
 		t.Errorf("止めたら待たずに終わる: %v", err)
 	}
 }
+
+func TestNoteIsAppended(t *testing.T) {
+	n := note("a", notify.Low)
+	n.Note = strings.Repeat("説", 400)
+	d := Payload(n).(payload).Embeds[0].Description
+	if !strings.Contains(d, "情報システム論\n\n説説") || utf8.RuneCountInString(d) > 400 {
+		t.Errorf("説明文の冒頭（300 字）を付ける: %d 字", utf8.RuneCountInString(d))
+	}
+}

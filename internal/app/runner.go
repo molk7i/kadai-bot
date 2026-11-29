@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/molk7i/kadai-bot/internal/fetch"
+	"github.com/molk7i/kadai-bot/internal/forum"
 	"github.com/molk7i/kadai-bot/internal/hope"
 	"github.com/molk7i/kadai-bot/internal/infer"
 	"github.com/molk7i/kadai-bot/internal/items"
@@ -35,6 +36,8 @@ type Runner struct {
 	Scanner *items.Scanner
 	// Inferrer は調べた課題の説明文から締切を読み取る。nil なら読み取らない
 	Inferrer *infer.Inferrer
+	// Forum は HOPE のお知らせの新着を調べる。nil なら調べない
+	Forum *forum.Scanner
 	// Remind は時刻になったリマインドを送る。nil なら送らない
 	Remind *remind.Dispatcher
 	// Bot は Discord Bot（常駐のときだけ動かす）。nil なら動かさない
@@ -161,6 +164,15 @@ func (r *Runner) fetch(ctx context.Context) error {
 		} else {
 			r.Log.Info("新しい課題を調べました", "全課題", len(sr.Assignments), "新しい課題", len(sr.Notifications))
 			r.pending = append(r.pending, sr.Notifications...)
+			if r.Forum.Due(now) {
+				fs, ferr := r.Forum.Scan(ctx, sr.Courses)
+				if ferr != nil {
+					r.Log.Warn("お知らせを調べられませんでした。次の取得で再試行します", "err", ferr)
+				} else {
+					r.Log.Info("お知らせを調べました", "新着", len(fs))
+					r.pending = append(r.pending, fs...)
+				}
+			}
 			if r.Inferrer != nil {
 				ns, ierr := r.Inferrer.Update(sr.Assignments, sr.First)
 				if ierr != nil {

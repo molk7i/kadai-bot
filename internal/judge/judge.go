@@ -10,6 +10,7 @@ import (
 
 	"github.com/molk7i/kadai-bot/internal/deadline"
 	"github.com/molk7i/kadai-bot/internal/digest"
+	"github.com/molk7i/kadai-bot/internal/forum"
 	"github.com/molk7i/kadai-bot/internal/hope"
 	"github.com/molk7i/kadai-bot/internal/infer"
 	"github.com/molk7i/kadai-bot/internal/notify"
@@ -40,6 +41,9 @@ type Judge struct {
 	// 朝・夜の一覧（"07:00" の形。空なら送らない）
 	MorningAt string
 	NightAt   string
+	// 週のまとめ（WeeklyAt が空なら送らない）
+	WeeklyDay time.Weekday
+	WeeklyAt  string
 	// Refresh は一覧を作る直前に HOPE から取り直す（取得ループ 1 回分）。nil なら取り直さない。
 	Refresh func(ctx context.Context) error
 }
@@ -84,8 +88,11 @@ func (j *Judge) digests(ctx context.Context, now time.Time) []notify.Notificatio
 	for _, d := range []struct {
 		kind  digest.Kind
 		clock string
-	}{{digest.Morning, j.MorningAt}, {digest.Night, j.NightAt}} {
+	}{{digest.Morning, j.MorningAt}, {digest.Night, j.NightAt}, {digest.Weekly, j.WeeklyAt}} {
 		scheduled, ok := digest.Due(d.clock, now, j.Location)
+		if d.kind == digest.Weekly {
+			scheduled, ok = digest.DueWeekly(j.WeeklyDay, d.clock, now, j.Location)
+		}
 		if !ok {
 			continue
 		}
@@ -99,8 +106,21 @@ func (j *Judge) digests(ctx context.Context, now time.Time) []notify.Notificatio
 			}
 		}
 		out = append(out, digest.Build(d.kind, j.plannable(), scheduled, now, j.Location))
+		if d.kind == digest.Night {
+			out = append(out, j.forumDigest(scheduled)...)
+		}
 	}
 	return out
+}
+
+// forumDigest は夜の一覧と一緒に送る、その日のお知らせのまとめ（新着が無ければ作らない）。
+func (j *Judge) forumDigest(scheduled time.Time) []notify.Notification {
+	var posts []store.ForumPost
+	j.Store.View(func(s *store.State) { posts = append(posts, s.ForumPosts...) })
+	if n, ok := forum.Digest(posts, scheduled); ok {
+		return []notify.Notification{n}
+	}
+	return nil
 }
 
 // plannable は通知の対象にする課題：HOPE のキャッシュ ＋ 説明文から読み取った締切。

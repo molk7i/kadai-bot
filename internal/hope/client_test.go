@@ -299,3 +299,28 @@ func TestCoursesAndCourseAssignments(t *testing.T) {
 		t.Errorf("URL = %s", a.URL(c.SiteURL()))
 	}
 }
+
+func TestForumsAndDiscussions(t *testing.T) {
+	c, _ := newTest(t, map[string]func(*http.Request) string{
+		"mod_forum_get_forums_by_courses": func(r *http.Request) string {
+			return `[{"id":1,"course":10,"type":"news","name":"お知らせ"},{"id":2,"course":10,"type":"general","name":"質問"}]`
+		},
+		"mod_forum_get_forum_discussions": func(r *http.Request) string {
+			if r.PostForm.Get("forumid") != "1" || r.PostForm.Get("perpage") != "10" {
+				t.Errorf("params: %v", r.PostForm)
+			}
+			return `{"discussions":[{"id":555,"discussion":77,"name":"休講","subject":"Re: 休講","message":"<p>本文</p>","userfullname":"先生","created":1764500000,"timemodified":1764500100}]}`
+		},
+	})
+	fs, err := c.Forums(context.Background(), []int{10})
+	if err != nil || len(fs) != 2 || fs[0].Type != "news" || fs[0].CourseID != 10 {
+		t.Fatalf("forums = %+v %v", fs, err)
+	}
+	ds, err := c.Discussions(context.Background(), 1, 10)
+	if err != nil || len(ds) != 1 || ds[0].ID != 77 || ds[0].Subject != "休講" || ds[0].Author != "先生" || ds[0].Created.Unix() != 1764500000 {
+		t.Fatalf("discussions = %+v %v", ds, err)
+	}
+	if ds[0].URL(c.SiteURL()) != c.BaseURL+"/mod/forum/discuss.php?d=77" {
+		t.Errorf("URL = %s", ds[0].URL(c.SiteURL()))
+	}
+}

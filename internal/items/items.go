@@ -12,6 +12,7 @@ import (
 	"github.com/molk7i/kadai-bot/internal/config"
 	"github.com/molk7i/kadai-bot/internal/format"
 	"github.com/molk7i/kadai-bot/internal/hope"
+	"github.com/molk7i/kadai-bot/internal/htmltext"
 	"github.com/molk7i/kadai-bot/internal/infer"
 	"github.com/molk7i/kadai-bot/internal/notify"
 	"github.com/molk7i/kadai-bot/internal/store"
@@ -46,6 +47,7 @@ type Result struct {
 	First         bool // 初めての検知（通知せず記録だけした）
 	Notifications []notify.Notification
 	Assignments   []hope.CourseAssignment // 履修中の科目の全課題（締切の推定に使う）
+	Courses       map[int]string          // 履修中の科目（ID → 科目名。お知らせの確認に使う）
 }
 
 // Due は前回調べてから Interval たったか。
@@ -70,9 +72,11 @@ func (s *Scanner) Scan(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	var ids []int
+	names := map[int]string{}
 	for _, c := range courses {
 		if active(c, now) {
 			ids = append(ids, c.ID)
+			names[c.ID] = c.Name
 		}
 	}
 	var list []hope.CourseAssignment
@@ -121,13 +125,18 @@ func (s *Scanner) Scan(ctx context.Context) (Result, error) {
 		for _, k := range newItems {
 			st.KnownItems[k] = true
 		}
+		// 説明文（「詳細」コマンド用）。履修中の科目の課題だけを残す
+		st.Descriptions = map[int]store.Description{}
+		for _, a := range list {
+			st.Descriptions[a.ID] = store.Description{Name: a.Name, Course: a.Course, URL: a.URL(s.Source.SiteURL()), Text: truncate(htmltext.Plain(a.Intro), MaxDescription)}
+		}
 		st.LastScan = now
 		return nil
 	})
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{First: first, Notifications: ns, Assignments: list}, nil
+	return Result{First: first, Notifications: ns, Assignments: list, Courses: names}, nil
 }
 
 // Notice は「新しい課題」の通知。
@@ -147,6 +156,7 @@ func Notice(a hope.CourseAssignment, siteURL string, now time.Time, loc *time.Lo
 		Title:     "🆕 新しい課題",
 		Lines:     lines,
 		URL:       a.URL(siteURL),
+		Note:      htmltext.Plain(a.Intro),
 		Level:     notify.Medium,
 		ExpiresAt: now.Add(NoticeTTL),
 	}
@@ -172,4 +182,15 @@ func (s *Scanner) logger() *slog.Logger {
 		return s.Log
 	}
 	return slog.Default()
+}
+
+// MaxDescription は保存する説明文の文字数の上限。
+const MaxDescription = 6000
+
+func truncate(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max-1]) + "…"
 }

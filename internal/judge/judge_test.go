@@ -244,3 +244,32 @@ func TestSubmittedInferredIsStopped(t *testing.T) {
 		t.Errorf("提出済みなら送らず、推定を止める: sent=%d removed=%v", len(e.sender.got), removed)
 	}
 }
+
+func TestWeeklyAndNightGoTogether(t *testing.T) {
+	e := newEnv(t, nil)
+	e.j.NightAt, e.j.WeeklyDay, e.j.WeeklyAt = "20:00", time.Friday, "20:00"
+	*e.now = time.Date(2026, 12, 4, 20, 0, 30, 0, time.UTC) // 金曜
+	e.j.Tick(context.Background(), nil)
+	kinds := map[string]bool{}
+	for _, n := range e.sender.got {
+		kinds[n.Kind] = true
+	}
+	if !kinds["digest_night"] || !kinds["digest_weekly"] || len(e.sender.got) != 2 {
+		t.Errorf("金曜は夜の一覧と週のまとめを同じ回に送る（LINE では 1 通にまとまる）: %v", kinds)
+	}
+}
+
+func TestNightDigestIncludesForumDigest(t *testing.T) {
+	e := newEnv(t, nil)
+	e.j.NightAt = "20:00"
+	*e.now = time.Date(2026, 12, 1, 20, 0, 30, 0, time.UTC)
+	e.j.Store.Update(func(s *store.State) error {
+		s.ForumPosts = []store.ForumPost{{ID: 1, Course: "A", Subject: "休講", Created: e.now.Add(-2 * time.Hour)}}
+		return nil
+	})
+	e.j.Tick(context.Background(), nil)
+	// テストの送り先は discord なので、NotTo=discord のまとめは届かず、夜の一覧だけ
+	if len(e.sender.got) != 1 || e.sender.got[0].Kind != "digest_night" {
+		t.Errorf("got %+v", e.sender.got)
+	}
+}

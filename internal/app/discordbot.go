@@ -71,6 +71,13 @@ func (b *DiscordBot) respond(messageID string, req command.Request) {
 	defer cancel()
 	if _, err := b.REST.Send(ctx, req.ChannelID, resp.Text, messageID, nil); err != nil {
 		b.Log.Warn("Discord に返事を送れませんでした", "err", err)
+		return
+	}
+	for _, extra := range resp.Extra {
+		if _, err := b.REST.Send(ctx, req.ChannelID, extra, "", nil); err != nil {
+			b.Log.Warn("Discord に続きを送れませんでした", "err", err)
+			return
+		}
 	}
 }
 

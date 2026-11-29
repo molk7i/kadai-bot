@@ -39,6 +39,7 @@ type Notification struct {
 	Title     string    // 例: "⏰ 締切1時間前"
 	Lines     []string  // 本文の行
 	URL       string    // HOPE のリンク（無ければ空）
+	Note      string    // 補足の長い文（説明文など）。送り先ごとに長さを変えて付ける（Discord 約 300 字・LINE 約 100 字）
 	Level     Level     //
 	ExpiresAt time.Time // これを過ぎたら送らない（ゼロ値は無期限）
 
@@ -46,6 +47,8 @@ type Notification struct {
 	AlsoMark []string
 	// OnlyTo が空でなければ、設定に関係なくこの送り先にだけ送る（例: LINE の通数の警告は Discord だけ）。
 	OnlyTo string
+	// NotTo の送り先には送らない（例: お知らせのまとめは、新着ごとに送っている Discord には送らない）。
+	NotTo string
 }
 
 // Expired は now の時点で有効期限を過ぎているか。

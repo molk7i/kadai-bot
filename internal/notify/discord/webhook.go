@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/molk7i/kadai-bot/internal/htmltext"
 	"github.com/molk7i/kadai-bot/internal/notify"
 )
 
@@ -81,7 +82,7 @@ func Payload(n notify.Notification) any {
 	return payload{
 		Embeds: []embed{{
 			Title:       truncate(n.Title, maxTitle),
-			Description: truncate(strings.Join(n.Lines, "\n"), maxDescription),
+			Description: truncate(description(n), maxDescription),
 			URL:         n.URL,
 			Color:       colors[n.Level],
 		}},
@@ -178,4 +179,15 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	case <-t.C:
 		return nil
 	}
+}
+
+// NoteLength は Discord に付ける補足（説明文など）の文字数。
+const NoteLength = 300
+
+func description(n notify.Notification) string {
+	d := strings.Join(n.Lines, "\n")
+	if n.Note != "" {
+		d += "\n\n" + htmltext.Excerpt(n.Note, NoteLength)
+	}
+	return d
 }

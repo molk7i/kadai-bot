@@ -32,6 +32,15 @@ type State struct {
 	KnownItems   map[string]bool `json:"known_items"`
 	LastScan     time.Time       `json:"last_scan,omitzero"`
 
+	// HOPE のお知らせ（E-06）
+	KnownForums      map[int]bool `json:"known_forums,omitempty"`
+	KnownDiscussions map[int]bool `json:"known_discussions,omitempty"`
+	ForumPosts       []ForumPost  `json:"forum_posts,omitempty"` // LINE の 1 日 1 回のまとめ用（3 日分）
+	LastForumScan    time.Time    `json:"last_forum_scan,omitzero"`
+
+	// Descriptions は課題の説明文（「詳細」コマンド用）。キーは assignid
+	Descriptions map[int]Description `json:"descriptions,omitempty"`
+
 	// Inferred は説明文から読み取った締切（FR-05）。キーは "assign:{assignid}"
 	Inferred map[string]*Inferred `json:"inferred,omitempty"`
 	// InferredSeq は推定締切に付ける番号（「推定削除 3」で使う）の最後の値
@@ -45,6 +54,22 @@ type State struct {
 	// LINE（M3 で使う）
 	LinePending *LinePending `json:"line_pending,omitempty"`
 	LineUsage   LineUsage    `json:"line_usage"`
+}
+
+// ForumPost は通知したお知らせ（LINE のまとめ用）。
+type ForumPost struct {
+	ID      int       `json:"id"`
+	Course  string    `json:"course"`
+	Subject string    `json:"subject"`
+	Created time.Time `json:"created"`
+}
+
+// Description は課題の説明文（HTML を外した文章）。
+type Description struct {
+	Name   string `json:"name"`
+	Course string `json:"course"`
+	URL    string `json:"url"`
+	Text   string `json:"text"`
 }
 
 // Reminder はリマインドの予約 1 件。
@@ -106,6 +131,7 @@ type PendingItem struct {
 	Key       string    `json:"key"`
 	Title     string    `json:"title"`
 	Lines     []string  `json:"lines,omitempty"`
+	Note      string    `json:"note,omitempty"`
 	URL       string    `json:"url,omitempty"`
 	Level     int       `json:"level"`
 	ExpiresAt time.Time `json:"expires_at,omitzero"`
@@ -143,6 +169,15 @@ func (s *State) ensure() {
 	}
 	if s.Inferred == nil {
 		s.Inferred = map[string]*Inferred{}
+	}
+	if s.KnownForums == nil {
+		s.KnownForums = map[int]bool{}
+	}
+	if s.KnownDiscussions == nil {
+		s.KnownDiscussions = map[int]bool{}
+	}
+	if s.Descriptions == nil {
+		s.Descriptions = map[int]Description{}
 	}
 	if s.Fired == nil {
 		s.Fired = map[string]FiredReminder{}

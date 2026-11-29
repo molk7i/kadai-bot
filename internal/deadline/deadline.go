@@ -67,8 +67,11 @@ func Key(a hope.Assignment, th time.Duration) string {
 	return fmt.Sprintf("deadline:%d:%d:%s", a.EventID, a.Due.Unix(), strings.TrimPrefix(config.DeadlineKind(th), "deadline_"))
 }
 
-// label は「24時間」「1時間」「90分」。
+// label は「3日」「24時間」「1時間」「90分」。48 時間以上で日の単位で割り切れるときは日で表す。
 func label(th time.Duration) string {
+	if th >= 48*time.Hour && th%(24*time.Hour) == 0 {
+		return fmt.Sprintf("%d日", int(th/(24*time.Hour)))
+	}
 	if th%time.Hour == 0 {
 		return fmt.Sprintf("%d時間", int(th/time.Hour))
 	}

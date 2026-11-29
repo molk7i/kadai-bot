@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/molk7i/kadai-bot/internal/htmltext"
 	"github.com/molk7i/kadai-bot/internal/notify"
 	"github.com/molk7i/kadai-bot/internal/store"
 )
@@ -162,9 +163,15 @@ func Messages(ns []notify.Notification) []TextMessage {
 	return msgs
 }
 
+// NoteLength は LINE に付ける補足（説明文など）の文字数。吹き出しが長くなりすぎないよう短め。
+const NoteLength = 100
+
 // Text は通知 1 件の本文（タイトル・本文・URL を改行でつなぐ）。
 func Text(n notify.Notification) string {
 	lines := append([]string{n.Title}, n.Lines...)
+	if n.Note != "" {
+		lines = append(lines, htmltext.Excerpt(n.Note, NoteLength))
+	}
 	if n.URL != "" {
 		lines = append(lines, n.URL)
 	}
@@ -181,7 +188,7 @@ func truncate(s string) string {
 func toItems(ns []notify.Notification) []store.PendingItem {
 	out := make([]store.PendingItem, 0, len(ns))
 	for _, n := range ns {
-		out = append(out, store.PendingItem{Kind: n.Kind, Key: n.Key, Title: n.Title, Lines: n.Lines, URL: n.URL, Level: int(n.Level), ExpiresAt: n.ExpiresAt})
+		out = append(out, store.PendingItem{Kind: n.Kind, Key: n.Key, Title: n.Title, Lines: n.Lines, Note: n.Note, URL: n.URL, Level: int(n.Level), ExpiresAt: n.ExpiresAt})
 	}
 	return out
 }
@@ -189,7 +196,7 @@ func toItems(ns []notify.Notification) []store.PendingItem {
 func fromItems(items []store.PendingItem) []notify.Notification {
 	out := make([]notify.Notification, 0, len(items))
 	for _, it := range items {
-		out = append(out, notify.Notification{Kind: it.Kind, Key: it.Key, Title: it.Title, Lines: it.Lines, URL: it.URL, Level: notify.Level(it.Level), ExpiresAt: it.ExpiresAt})
+		out = append(out, notify.Notification{Kind: it.Kind, Key: it.Key, Title: it.Title, Lines: it.Lines, Note: it.Note, URL: it.URL, Level: notify.Level(it.Level), ExpiresAt: it.ExpiresAt})
 	}
 	return out
 }
