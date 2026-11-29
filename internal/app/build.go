@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/molk7i/kadai-bot/internal/config"
+	"github.com/molk7i/kadai-bot/internal/discordgw"
 	"github.com/molk7i/kadai-bot/internal/fetch"
 	"github.com/molk7i/kadai-bot/internal/hope"
 	"github.com/molk7i/kadai-bot/internal/infer"
@@ -15,6 +16,7 @@ import (
 	"github.com/molk7i/kadai-bot/internal/notify"
 	"github.com/molk7i/kadai-bot/internal/notify/discord"
 	"github.com/molk7i/kadai-bot/internal/notify/line"
+	"github.com/molk7i/kadai-bot/internal/remind"
 	"github.com/molk7i/kadai-bot/internal/store"
 	"github.com/molk7i/kadai-bot/internal/token"
 )
@@ -89,6 +91,12 @@ func Build(cfg *config.Config, dryRun bool, out io.Writer, log *slog.Logger) (r 
 		Budget:        budget,
 		Scanner:       &items.Scanner{Source: client, Store: st, Location: cfg.Location, Now: now, Log: log},
 		Inferrer:      &infer.Inferrer{Store: st, SiteURL: cfg.MoodleURL, Location: cfg.Location, Now: now},
+	}
+	if !dryRun && cfg.Discord.BotEnabled() {
+		rest := discordgw.NewREST(cfg.Discord.BotToken)
+		r.Remind = &remind.Dispatcher{Store: st, Post: ReminderPoster(rest, cfg.Discord.MentionUsers),
+			Location: cfg.Location, Now: now, Log: log}
+		r.Bot = NewDiscordBot(cfg, st, rest, now, log)
 	}
 	r.Setup()
 	return r, cleanup, nil

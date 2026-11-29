@@ -13,6 +13,7 @@ import (
 	"github.com/molk7i/kadai-bot/internal/judge"
 	"github.com/molk7i/kadai-bot/internal/notify"
 	"github.com/molk7i/kadai-bot/internal/notify/line"
+	"github.com/molk7i/kadai-bot/internal/remind"
 	"github.com/molk7i/kadai-bot/internal/store"
 )
 
@@ -34,6 +35,10 @@ type Runner struct {
 	Scanner *items.Scanner
 	// Inferrer は調べた課題の説明文から締切を読み取る。nil なら読み取らない
 	Inferrer *infer.Inferrer
+	// Remind は時刻になったリマインドを送る。nil なら送らない
+	Remind *remind.Dispatcher
+	// Bot は Discord Bot（常駐のときだけ動かす）。nil なら動かさない
+	Bot *DiscordBot
 
 	lastFetch time.Time
 	lastPrune time.Time
@@ -48,6 +53,9 @@ func (r *Runner) Setup() {
 
 // Run は ctx が終わるまで回し続ける（常駐）。
 func (r *Runner) Run(ctx context.Context) error {
+	if r.Bot != nil {
+		go r.Bot.Run(ctx)
+	}
 	for {
 		r.Cycle(ctx)
 		// 次の「分」の 2 秒後まで待つ（毎分ほぼ同じタイミングで判定する）
@@ -86,7 +94,10 @@ func (r *Runner) Cycle(parent context.Context) {
 		r.Log.Error("送信に失敗しました。次の分に再送します", "err", err)
 	}
 	r.dropFinished(r.Now())
-	r.checkQuota(ctx, time.Time{}) // 送信で上限に達したら、次の分を待たずに知らせる
+	r.checkQuota(ctx, time.Time{})
+	if r.Remind != nil {
+		r.Remind.Fire(ctx)
+	} // 送信で上限に達したら、次の分を待たずに知らせる
 
 	if now.Sub(r.lastPrune) >= 24*time.Hour {
 		if err := r.Store.Update(func(s *store.State) error { s.Prune(now); return nil }); err == nil {
