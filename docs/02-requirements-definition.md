@@ -157,7 +157,7 @@ flowchart LR
 | HOPE | Moodle Web サービス（REST, `/webservice/rest/server.php`） | モバイルアプリ用トークン | 読み取りのみ |
 | LINE | Messaging API（`POST /v2/bot/message/push` ほか） | チャネルアクセストークン（長期） | Webhook は使わない |
 | Discord 通知 | Webhook | Webhook URL | |
-| Discord Bot | Gateway（discordgo） | Bot トークン | MESSAGE CONTENT INTENT が必要 |
+| Discord Bot | Gateway（WebSocket）と REST（標準ライブラリで実装） | Bot トークン | MESSAGE CONTENT INTENT が必要 |
 
 ## 5. 要求との対応表
 
