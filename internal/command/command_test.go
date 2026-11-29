@@ -132,7 +132,8 @@ func TestKadai(t *testing.T) {
 	})
 	r := e.say(t, "課題")
 	must(t, r, "今週（11/29(日) 24:00 まで）の未提出の課題: 3 件")
-	must(t, r, "・11/29(日) 20:00　推定（説明文から推定）［E］")
+	must(t, r, "1. 11/29(日) 20:00　推定（説明文から推定）［E］")
+	must(t, r, "「詳細 番号」")
 	must(t, r, "13:55 時点の HOPE の情報")
 	if strings.Contains(r, "来週") || strings.Contains(r, "過去") {
 		t.Errorf("今週の未来の分だけ: %s", r)
@@ -171,4 +172,46 @@ func TestInferred(t *testing.T) {
 	if len(infer.Active(&s)) != 1 {
 		t.Error("取り消したものは通知の対象から外れる")
 	}
+}
+
+func TestDetail(t *testing.T) {
+	e := newEnv(t)
+	long := strings.Repeat("あ", 1700) + "\n" + strings.Repeat("い", 500)
+	e.h.Store.Update(func(s *store.State) error {
+		s.HopeCache.Assignments = []hope.Assignment{
+			{InstanceID: 10, Name: "短い", Course: "A", Due: e.now.Add(2 * time.Hour), URL: "https://hope/10"},
+			{InstanceID: 20, Name: "長い", Course: "B", Due: e.now.Add(3 * time.Hour), URL: "https://hope/20"},
+			{InstanceID: 30, Name: "未取得", Course: "C", Due: e.now.Add(4 * time.Hour)},
+			{InstanceID: 40, Name: "空", Course: "D", Due: e.now.Add(5 * time.Hour)},
+		}
+		s.Descriptions[10] = store.Description{Name: "短い", Text: "12/4 までに PDF で提出"}
+		s.Descriptions[20] = store.Description{Name: "長い", Text: long}
+		s.Descriptions[40] = store.Description{Name: "空", Text: ""}
+		return nil
+	})
+	e.say(t, "課題")
+	r, _ := e.h.Handle(Request{Source: "discord", UserID: "u1", Text: "詳細 1"})
+	must(t, r.Text, "📄 短い［A］")
+	must(t, r.Text, "https://hope/10")
+	must(t, r.Text, "12/4 までに PDF で提出")
+	if len(r.Extra) != 0 {
+		t.Errorf("短ければ 1 通: %d", len(r.Extra))
+	}
+	r, _ = e.h.Handle(Request{Source: "discord", UserID: "u1", Text: "詳細２"}) // 全角・空白なし
+	if len(r.Extra) != 1 || !strings.HasPrefix(r.Extra[0], "いい") {
+		t.Errorf("長ければ改行で分けて続けて送る: extra=%d", len(r.Extra))
+	}
+	must(t, e.say(t, "詳細 3"), "まだ取得できていません")
+	must(t, e.say(t, "詳細 4"), "説明文はありません")
+	must(t, e.say(t, "詳細 9"), "9 番の課題はありません")
+}
+
+func TestDetailWithoutListFirst(t *testing.T) {
+	e := newEnv(t)
+	e.h.Store.Update(func(s *store.State) error {
+		s.HopeCache.Assignments = []hope.Assignment{{InstanceID: 10, Name: "課題", Due: e.now.Add(time.Hour)}}
+		s.Descriptions[10] = store.Description{Text: "本文"}
+		return nil
+	})
+	must(t, e.say(t, "詳細 1"), "本文")
 }

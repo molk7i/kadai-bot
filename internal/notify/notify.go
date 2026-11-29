@@ -39,6 +39,7 @@ type Notification struct {
 	Title     string    // 例: "⏰ 締切1時間前"
 	Lines     []string  // 本文の行
 	URL       string    // HOPE のリンク（無ければ空）
+	Note      string    // 補足の長い文（説明文など）。送り先ごとに長さを変えて付ける（Discord 約 300 字・LINE 約 100 字）
 	Level     Level     //
 	ExpiresAt time.Time // これを過ぎたら送らない（ゼロ値は無期限）
 

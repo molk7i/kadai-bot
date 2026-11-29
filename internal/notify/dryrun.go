@@ -27,6 +27,9 @@ func (d *DryRun) Send(_ context.Context, ns []Notification) ([]string, error) {
 		for _, l := range n.Lines {
 			fmt.Fprintf(d.Out, "    %s\n", l)
 		}
+		if n.Note != "" {
+			fmt.Fprintf(d.Out, "    （説明）%s\n", n.Note)
+		}
 		if n.URL != "" {
 			fmt.Fprintf(d.Out, "    %s\n", n.URL)
 		}

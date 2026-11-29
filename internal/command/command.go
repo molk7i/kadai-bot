@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/molk7i/kadai-bot/internal/format"
+	"github.com/molk7i/kadai-bot/internal/hope"
 	"github.com/molk7i/kadai-bot/internal/remind"
 	"github.com/molk7i/kadai-bot/internal/store"
 	"github.com/molk7i/kadai-bot/internal/when"
@@ -26,9 +27,10 @@ type Request struct {
 	ReplyTo   string // 返信先のメッセージ ID（スヌーズ用）
 }
 
-// Response は返事。
+// Response は返事。Extra は続けて送る追加のメッセージ（長い説明文を分けて送るときなど）。
 type Response struct {
-	Text string
+	Text  string
+	Extra []string
 }
 
 // SessionTTL は「何時に？」と聞いてから返事を待つ時間。
@@ -40,8 +42,9 @@ type Handler struct {
 	Location *time.Location
 	Now      func() time.Time
 
-	mu       sync.Mutex
-	sessions map[string]session // 「何時に？」の返事待ち（Source+UserID ごと）
+	mu        sync.Mutex
+	sessions  map[string]session           // 「何時に？」の返事待ち（Source+UserID ごと）
+	lastLists map[string][]hope.Assignment // 最後に「課題」で見せた一覧（「詳細 番号」用）
 }
 
 type session struct {
@@ -50,6 +53,7 @@ type session struct {
 }
 
 var (
+	reDetail   = regexp.MustCompile(`^詳細\s*(\d+)$`)
 	reInferDel = regexp.MustCompile(`^推定(?:削除|取り消し|とりけし)\s*(\d+)$`)
 	reDelete   = regexp.MustCompile(`^(?:削除|消して|けして)\s*(\d+)$`)
 	reChange   = regexp.MustCompile(`^変更\s*(\d+)\s+(.+)$`)
@@ -75,9 +79,13 @@ func (h *Handler) Handle(req Request) (Response, bool) {
 	case "一覧", "リスト", "予約":
 		return reply(h.list(req)), true
 	case "課題", "かだい", "締切", "しめきり":
-		return reply(h.assignments(now)), true
+		return reply(h.assignments(key, now)), true
 	case "推定一覧", "推定":
 		return reply(h.inferredList()), true
+	}
+	if m := reDetail.FindStringSubmatch(text); m != nil {
+		no, _ := strconv.Atoi(m[1])
+		return h.detail(key, no, now), true
 	}
 	if m := reInferDel.FindStringSubmatch(text); m != nil {
 		no, _ := strconv.Atoi(m[1])
@@ -235,7 +243,7 @@ const helpText = `📖 使い方
 ・変更: 「変更 3 明日の10時」
 ・削除: 「削除 3」
 ・スヌーズ: 届いたリマインドに「10分後」「明日の9時」「スヌーズ」と返信
-・課題: 今週（日曜 24:00 まで）の未提出の課題
+・課題: 今週（日曜 24:00 まで）の未提出の課題（「詳細 番号」で説明文）
 ・推定一覧 / 推定削除 3: 説明文から読み取った締切の確認・取り消し
 
 時刻の書き方: 明日の9時 / 10/12 9:00 / 12月3日の13時 / 来週の水曜 10時 / 午後3時 / 21時半 / 1時間半後 / 3日後`
