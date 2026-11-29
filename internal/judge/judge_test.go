@@ -244,3 +244,17 @@ func TestSubmittedInferredIsStopped(t *testing.T) {
 		t.Errorf("提出済みなら送らず、推定を止める: sent=%d removed=%v", len(e.sender.got), removed)
 	}
 }
+
+func TestWeeklyAndNightGoTogether(t *testing.T) {
+	e := newEnv(t, nil)
+	e.j.NightAt, e.j.WeeklyDay, e.j.WeeklyAt = "20:00", time.Friday, "20:00"
+	*e.now = time.Date(2026, 12, 4, 20, 0, 30, 0, time.UTC) // 金曜
+	e.j.Tick(context.Background(), nil)
+	kinds := map[string]bool{}
+	for _, n := range e.sender.got {
+		kinds[n.Kind] = true
+	}
+	if !kinds["digest_night"] || !kinds["digest_weekly"] || len(e.sender.got) != 2 {
+		t.Errorf("金曜は夜の一覧と週のまとめを同じ回に送る（LINE では 1 通にまとまる）: %v", kinds)
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/molk7i/kadai-bot/internal/config"
 	"github.com/molk7i/kadai-bot/internal/format"
 	"github.com/molk7i/kadai-bot/internal/hope"
+	"github.com/molk7i/kadai-bot/internal/htmltext"
 	"github.com/molk7i/kadai-bot/internal/infer"
 	"github.com/molk7i/kadai-bot/internal/notify"
 	"github.com/molk7i/kadai-bot/internal/store"
@@ -121,6 +122,11 @@ func (s *Scanner) Scan(ctx context.Context) (Result, error) {
 		for _, k := range newItems {
 			st.KnownItems[k] = true
 		}
+		// 説明文（「詳細」コマンド用）。履修中の科目の課題だけを残す
+		st.Descriptions = map[int]store.Description{}
+		for _, a := range list {
+			st.Descriptions[a.ID] = store.Description{Name: a.Name, Course: a.Course, URL: a.URL(s.Source.SiteURL()), Text: truncate(htmltext.Plain(a.Intro), MaxDescription)}
+		}
 		st.LastScan = now
 		return nil
 	})
@@ -147,6 +153,7 @@ func Notice(a hope.CourseAssignment, siteURL string, now time.Time, loc *time.Lo
 		Title:     "🆕 新しい課題",
 		Lines:     lines,
 		URL:       a.URL(siteURL),
+		Note:      htmltext.Plain(a.Intro),
 		Level:     notify.Medium,
 		ExpiresAt: now.Add(NoticeTTL),
 	}
@@ -172,4 +179,15 @@ func (s *Scanner) logger() *slog.Logger {
 		return s.Log
 	}
 	return slog.Default()
+}
+
+// MaxDescription は保存する説明文の文字数の上限。
+const MaxDescription = 6000
+
+func truncate(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max-1]) + "…"
 }

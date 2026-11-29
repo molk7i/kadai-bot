@@ -40,6 +40,9 @@ type Judge struct {
 	// 朝・夜の一覧（"07:00" の形。空なら送らない）
 	MorningAt string
 	NightAt   string
+	// 週のまとめ（WeeklyAt が空なら送らない）
+	WeeklyDay time.Weekday
+	WeeklyAt  string
 	// Refresh は一覧を作る直前に HOPE から取り直す（取得ループ 1 回分）。nil なら取り直さない。
 	Refresh func(ctx context.Context) error
 }
@@ -84,8 +87,11 @@ func (j *Judge) digests(ctx context.Context, now time.Time) []notify.Notificatio
 	for _, d := range []struct {
 		kind  digest.Kind
 		clock string
-	}{{digest.Morning, j.MorningAt}, {digest.Night, j.NightAt}} {
+	}{{digest.Morning, j.MorningAt}, {digest.Night, j.NightAt}, {digest.Weekly, j.WeeklyAt}} {
 		scheduled, ok := digest.Due(d.clock, now, j.Location)
+		if d.kind == digest.Weekly {
+			scheduled, ok = digest.DueWeekly(j.WeeklyDay, d.clock, now, j.Location)
+		}
 		if !ok {
 			continue
 		}

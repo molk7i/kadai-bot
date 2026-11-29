@@ -266,3 +266,23 @@ func TestUUID(t *testing.T) {
 		t.Errorf("UUID v4 の形: %s", u)
 	}
 }
+
+func TestNoteIsShortOnLINE(t *testing.T) {
+	n := note("a", 0)
+	n.Note = strings.Repeat("説", 400)
+	txt := Text(n)
+	if !strings.Contains(txt, "説説") || utf8.RuneCountInString(txt) > 200 {
+		t.Errorf("LINE は短め（100 字）: %d 字", utf8.RuneCountInString(txt))
+	}
+}
+
+func TestNoteSurvivesPending(t *testing.T) {
+	e := newEnv(t)
+	n := note("a", 0)
+	n.Note = "説明"
+	e.f.respond(500, "")
+	e.s.Send(context.Background(), []notify.Notification{n})
+	if p := e.pending(); p == nil || p.Items[0].Note != "説明" {
+		t.Errorf("再送待ちにも説明を残す: %+v", p)
+	}
+}

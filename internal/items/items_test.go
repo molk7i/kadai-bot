@@ -132,6 +132,11 @@ func TestSkipPastDueAndSubmitted(t *testing.T) {
 	if len(r.Notifications) != 1 || r.Notifications[0].Key != "new:assign:3" {
 		t.Fatalf("got %+v", r.Notifications)
 	}
+	var d map[int]store.Description
+	e.s.Store.View(func(s *store.State) { d = s.Descriptions })
+	if len(d) != 3 {
+		t.Errorf("履修中の科目の課題の説明文を保存: %d", len(d))
+	}
 	if !strings.Contains(strings.Join(r.Notifications[0].Lines, ""), "締切: 未設定") {
 		t.Errorf("締切なしの表示: %q", r.Notifications[0].Lines)
 	}
@@ -159,6 +164,15 @@ func TestInactiveCoursesAreSkipped(t *testing.T) {
 	e.s.Scan(context.Background())
 	if len(e.src.gotIDs) != 2 || e.src.gotIDs[0] != 1 || e.src.gotIDs[1] != 5 {
 		t.Errorf("非表示・完了・終了した科目は調べない: %v", e.src.gotIDs)
+	}
+}
+
+func TestNoticeHasDescription(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	a := ca(1, 1, now.Add(96*time.Hour))
+	a.Intro = "<p>PDF で提出</p><p>A4 2 枚</p>"
+	if n := Notice(a, "https://hope", now, time.UTC); n.Note != "PDF で提出\nA4 2 枚" {
+		t.Errorf("Note = %q", n.Note)
 	}
 }
 
