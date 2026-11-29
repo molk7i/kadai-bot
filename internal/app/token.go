@@ -34,6 +34,9 @@ type TokenCmd struct {
 	File    token.File
 	Verify  Verifier
 	Now     func() time.Time
+	// Strict なら、このアプリが作ったログイン URL から戻ってきたもの（署名が一致するもの）しか保存しない。
+	// moodlemobile:// のハンドラー経由で使う（どの Web サイトからでもハンドラーを呼べるため）。
+	Strict bool
 }
 
 // passportTTL を過ぎたログイン URL の passport は、署名の確認に使わない。
@@ -104,6 +107,9 @@ func (c *TokenCmd) save(ctx context.Context, input string, out, errw io.Writer) 
 	d, err := token.Decode(input, c.SiteURL, passport)
 	if err != nil {
 		return err
+	}
+	if c.Strict && !(d.SignatureChecked && d.SignatureOK) {
+		return errors.New("このアプリが作ったログイン URL から戻ってきたトークンではないため、保存しませんでした。通知に付いている URL か、kadai-bot token-url の URL を開いてログインし直してください")
 	}
 	if d.SignatureChecked && !d.SignatureOK {
 		fmt.Fprintln(errw, "注意: 署名が一致しません。最後に表示したログイン URL 以外から取得した可能性があります（HOPE で確認してから保存します）。")

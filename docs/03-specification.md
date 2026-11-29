@@ -147,7 +147,9 @@ sequenceDiagram
 - ハンドラーは `tools/token-handler/` に置く
   - Windows：`HKCU\Software\Classes\moodlemobile` に登録する PowerShell スクリプト
   - Mac：URL スキームを登録した小さなアプリ（AppleScript）
-  - どちらも、受け取った文字列を `ssh homeserver 'cd ~/apps/kadai-bot && docker compose exec -T kadai-bot kadai-bot token --stdin'` に渡すだけ。**サーバー側に新しい待ち受けポートは作らない**
+  - どちらも、受け取った文字列を標準入力で `ssh homeserver 'cd ~/apps/kadai-bot && docker compose run --rm -T kadai-bot token --stdin --strict'` に渡すだけ。**サーバー側に新しい待ち受けポートは作らない**
+  - `--strict`：どの Web サイトからでもハンドラーを呼べるため、kadai-bot が作ったログイン URL の passport と署名が一致するものだけを保存する
+  - 導入手順は `tools/token-handler/README.md`
   - Moodle 公式アプリが同じ PC に入っているとスキームが競合する。その場合は従来どおり手で貼り付ける
 - 手で貼り付ける方法（開発者ツールから `moodlemobile://token=…` をコピー → `token`）も残す
 
@@ -430,7 +432,7 @@ func (h *Handler) Handle(ctx context.Context, req Request) (Response, bool)
 | `kadai-bot test [line\|discord\|all]` | テスト通知（既定 all） |
 | `kadai-bot quota` | LINE の上限・使用数・モードを表示 |
 | `kadai-bot token` | ログイン URL を表示し、貼り付けたトークンを確認してトークンファイルに保存 |
-| `kadai-bot token --stdin` | 標準入力の `moodlemobile://token=…` を受け取って保存（ハンドラー用） |
+| `kadai-bot token --stdin [--strict]` | 標準入力の `moodlemobile://token=…` を受け取って保存（ハンドラー用。`--strict` は署名が一致するものだけ） |
 | `kadai-bot token-url` | ログイン URL だけを表示（`passport` を保存） |
 | `kadai-bot token-status` | 取得日時・最後の確認日時・推定寿命を表示 |
 | `-dry-run` | 送らずに「送り先: 内容」を表示 |

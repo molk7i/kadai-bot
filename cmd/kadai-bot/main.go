@@ -100,13 +100,19 @@ func tokenCmd(cfg *config.Config) *app.TokenCmd {
 
 func runToken(ctx context.Context, cfg *config.Config, c cli.Command, out, errw io.Writer) error {
 	tc := tokenCmd(cfg)
+	stdin := false
 	for _, a := range c.Args {
 		switch a {
 		case "--stdin", "-stdin":
-			return tc.FromStdin(ctx, os.Stdin, out, errw)
+			stdin = true
+		case "--strict", "-strict":
+			tc.Strict = true
 		default:
-			return fmt.Errorf("token: 不明な引数 %q（使えるのは --stdin だけです）", a)
+			return fmt.Errorf("token: 不明な引数 %q（使えるのは --stdin と --strict です）", a)
 		}
+	}
+	if stdin {
+		return tc.FromStdin(ctx, os.Stdin, out, errw)
 	}
 	return tc.Interactive(ctx, os.Stdin, out, errw)
 }
