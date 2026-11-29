@@ -158,3 +158,28 @@ func TestEmptyInput(t *testing.T) {
 		t.Errorf("token= が無い: %v", err)
 	}
 }
+
+func TestStrictRequiresOurSignature(t *testing.T) {
+	c, _ := newCmd(t, okVerifier("T5"))
+	c.Strict = true
+	var out, errw bytes.Buffer
+	// passport が無い（ログイン URL を作っていない）
+	if err := c.FromStdin(context.Background(), strings.NewReader(returned("x", "T5")), &out, &errw); err == nil {
+		t.Error("署名を確認できなければ保存しない")
+	}
+	launch, _ := c.NewLaunchURL()
+	// 別の passport（他のサイトが作ったもの）
+	if err := c.FromStdin(context.Background(), strings.NewReader(returned("someone-else", "T5")), &out, &errw); err == nil {
+		t.Error("署名が合わなければ保存しない")
+	}
+	if tok, _ := c.File.Read(); tok != "" {
+		t.Error("保存されていない")
+	}
+	// このアプリの passport
+	if err := c.FromStdin(context.Background(), strings.NewReader(returned(passportOf(t, launch), "T5")), &out, &errw); err != nil {
+		t.Fatal(err)
+	}
+	if tok, _ := c.File.Read(); tok != "T5" {
+		t.Error("保存される")
+	}
+}
