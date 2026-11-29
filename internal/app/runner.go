@@ -39,6 +39,8 @@ type Runner struct {
 	Remind *remind.Dispatcher
 	// Bot は Discord Bot（常駐のときだけ動かす）。nil なら動かさない
 	Bot *DiscordBot
+	// Tokens は HOPE のトークンの寿命を見張る。nil なら見張らない
+	Tokens *TokenWatch
 
 	lastFetch time.Time
 	lastPrune time.Time
@@ -135,7 +137,11 @@ func (r *Runner) fetch(ctx context.Context) error {
 	switch res.Token {
 	case fetch.TokenExpired:
 		r.Log.Warn("HOPE のトークンが無効です", "err", err)
-		r.pending = append(r.pending, TokenExpiredNotice(now))
+		url := ""
+		if r.Tokens != nil && r.Tokens.LaunchURL != nil {
+			url, _ = r.Tokens.LaunchURL()
+		}
+		r.pending = append(r.pending, TokenExpiredNotice(now, url))
 	case fetch.TokenRecovered:
 		r.Log.Info("HOPE のトークンが有効になりました")
 		r.pending = append(r.pending, TokenRecoveredNotice(now))
@@ -144,6 +150,9 @@ func (r *Runner) fetch(ctx context.Context) error {
 		return err
 	}
 	r.Log.Info("HOPE から取得しました", "課題", res.Assignments)
+	if r.Tokens != nil {
+		r.pending = append(r.pending, r.Tokens.Check(now)...)
+	}
 
 	if r.Scanner != nil && r.Scanner.Due(now) {
 		sr, serr := r.Scanner.Scan(ctx)
@@ -179,17 +188,21 @@ func isTokenError(err error) bool {
 	return errors.Is(err, hope.ErrInvalidToken) || errors.Is(err, hope.ErrNoToken)
 }
 
-// TokenExpiredNotice はトークン切れの通知（FR-06）。
-func TokenExpiredNotice(now time.Time) notify.Notification {
+// TokenExpiredNotice はトークン切れの通知（FR-06）。loginURL があれば取り直し用に付ける（FR-58）。
+func TokenExpiredNotice(now time.Time, loginURL string) notify.Notification {
+	lines := []string{"新しい課題の取得が止まっています（保存済みの課題の締切通知は続けます）。"}
+	if loginURL != "" {
+		lines = append(lines, "PC のブラウザで次の URL を開いてログインしてください（受け取りの設定をした PC なら自動で保存されます）。", loginURL,
+			"設定していない PC の場合は、サーバーで次を実行してください。")
+	} else {
+		lines = append(lines, "サーバーで次を実行して、取り直してください。")
+	}
+	lines = append(lines, "cd ~/apps/kadai-bot && docker compose run --rm kadai-bot token")
 	return notify.Notification{
-		Kind:  "token_expired",
-		Key:   "token:expired:" + now.Format("2006-01-02T15:04"),
-		Title: "🔑 HOPE のトークンが切れました",
-		Lines: []string{
-			"新しい課題の取得が止まっています（保存済みの課題の締切通知は続けます）。",
-			"サーバーで次を実行して、取り直してください。",
-			"cd ~/apps/kadai-bot && docker compose run --rm kadai-bot token",
-		},
+		Kind:      "token_expired",
+		Key:       "token:expired:" + now.Format("2006-01-02T15:04"),
+		Title:     "🔑 HOPE のトークンが切れました",
+		Lines:     lines,
 		Level:     notify.High,
 		ExpiresAt: now.Add(7 * 24 * time.Hour),
 	}

@@ -196,9 +196,12 @@ func TestBuildDryRunDoesNotTouchState(t *testing.T) {
 
 func TestTokenNotices(t *testing.T) {
 	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
-	e := TokenExpiredNotice(now)
+	e := TokenExpiredNotice(now, "")
 	if e.Kind != config.KindTokenExpired || e.Level != notify.High || !strings.Contains(strings.Join(e.Lines, "\n"), "kadai-bot token") {
 		t.Errorf("expired = %+v", e)
+	}
+	if u := TokenExpiredNotice(now, "https://hope/login"); !strings.Contains(strings.Join(u.Lines, "\n"), "https://hope/login") {
+		t.Errorf("ログイン URL を付ける: %q", u.Lines)
 	}
 	r := TokenRecoveredNotice(now)
 	if r.Kind != config.KindTokenExpired || r.Key == e.Key {
