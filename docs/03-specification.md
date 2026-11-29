@@ -49,7 +49,7 @@ kadai-bot/
 | パス | 内容 |
 |---|---|
 | `~/apps/kadai-bot/` | リポジトリの clone、`.env`（600） |
-| `/mnt/data/apps/kadai-bot/` | `state.json`、`reminders.json`、`inferred.json` |
+| `/mnt/data/apps/kadai-bot/` | `state.json`、`reminders.json`、`secrets/`（HOPE のトークン） |
 
 ## 3. 処理の流れ
 
