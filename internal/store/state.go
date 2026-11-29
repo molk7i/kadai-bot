@@ -71,10 +71,14 @@ type PendingItem struct {
 
 // LineUsage は当月の LINE の送信数（FR-33）。
 type LineUsage struct {
-	Month string `json:"month,omitempty"` // "2026-11"
-	Count int    `json:"count"`
-	Limit int    `json:"limit,omitempty"`
-	Mode  string `json:"mode,omitempty"` // "normal" / "saving" / "stopped"
+	Month     string    `json:"month,omitempty"` // "2026-11"（この月の記録）
+	Count     int       `json:"count"`           // アプリが数えた送信数
+	APIUsage  int       `json:"api_usage"`       // LINE が返した当月の使用数
+	Limit     int       `json:"limit,omitempty"` // 当月の上限（0 は不明、-1 は上限なし）
+	CheckedAt time.Time `json:"checked_at,omitzero"`
+	Exhausted bool      `json:"exhausted,omitempty"` // 上限で 429 が返った
+	Mode      string    `json:"mode,omitempty"`      // "normal" / "saving" / "stopped"
+	Notified  string    `json:"notified,omitempty"`  // Discord に知らせたモード
 }
 
 // New は空の状態を返す。

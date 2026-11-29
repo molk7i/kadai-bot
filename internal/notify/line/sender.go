@@ -28,8 +28,10 @@ type Sender struct {
 	Now    func() time.Time
 	NewKey func() string // テストで差し替える。nil なら UUID v4
 
-	// OnPush は Push が受理されたときに呼ばれる（送信数を数える。#15）。
+	// OnPush は Push が受理されたときに呼ばれる（送信数を数える）。
 	OnPush func(now time.Time)
+	// OnQuota は月の上限で断られたときに呼ばれる（停止モードにする）。
+	OnQuota func(now time.Time)
 }
 
 // Name は送り先の名前。
@@ -114,6 +116,9 @@ func (s *Sender) push(ctx context.Context, key string, ns []notify.Notification,
 	case errors.Is(err, ErrRetryable), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return err // 再送待ちを残す（次の呼び出しで同じキーで再送）
 	default:
+		if errors.Is(err, ErrQuota) && s.OnQuota != nil {
+			s.OnQuota(now)
+		}
 		// 上限・内容の誤りは、再送しても直らないので捨てる
 		if cerr := s.clearPending(); cerr != nil {
 			return errors.Join(err, cerr)
