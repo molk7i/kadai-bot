@@ -92,6 +92,10 @@ func Build(cfg *config.Config, dryRun bool, out io.Writer, log *slog.Logger) (r 
 		Scanner:       &items.Scanner{Source: client, Store: st, Location: cfg.Location, Now: now, Log: log},
 		Inferrer:      &infer.Inferrer{Store: st, SiteURL: cfg.MoodleURL, Location: cfg.Location, Now: now},
 	}
+	if !dryRun {
+		tc := &TokenCmd{SiteURL: cfg.MoodleURL, File: tf, Now: now}
+		r.Tokens = &TokenWatch{File: tf, Store: st, Location: cfg.Location, LaunchURL: tc.NewLaunchURL}
+	}
 	if !dryRun && cfg.Discord.BotEnabled() {
 		rest := discordgw.NewREST(cfg.Discord.BotToken)
 		r.Remind = &remind.Dispatcher{Store: st, Post: ReminderPoster(rest, cfg.Discord.MentionUsers),

@@ -55,6 +55,19 @@ func main() {
 			}
 			return app.ShowQuota(ctx, line.NewClient(cfg.LINE.AccessToken), st, cfg.Location, time.Now(), out)
 		}),
+		"token-status": withConfig(func(cfg *config.Config, _ cli.Command, out, _ io.Writer) error {
+			st, err := store.Open(filepath.Join(cfg.DataDir, "state.json"))
+			if err != nil {
+				return err
+			}
+			tf := token.File{Path: cfg.HopeTokenFile}
+			status, err := (&app.TokenWatch{File: tf, Store: st, Location: cfg.Location}).Status()
+			if err != nil {
+				return err
+			}
+			app.PrintTokenStatus(status, tf.Path, cfg.Location, time.Now(), out)
+			return nil
+		}),
 		"once": withConfig(func(cfg *config.Config, c cli.Command, out, errw io.Writer) error {
 			return runService(ctx, cfg, c, out, true)
 		}),
