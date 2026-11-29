@@ -8,6 +8,7 @@ import (
 
 	"github.com/molk7i/kadai-bot/internal/fetch"
 	"github.com/molk7i/kadai-bot/internal/hope"
+	"github.com/molk7i/kadai-bot/internal/items"
 	"github.com/molk7i/kadai-bot/internal/judge"
 	"github.com/molk7i/kadai-bot/internal/notify"
 	"github.com/molk7i/kadai-bot/internal/notify/line"
@@ -28,6 +29,8 @@ type Runner struct {
 	Log           *slog.Logger
 	// Budget は LINE の送信数の管理。LINE を使わないなら nil
 	Budget *line.Budget
+	// Scanner は新しい課題を調べる（1 時間ごと）。nil なら調べない
+	Scanner *items.Scanner
 
 	lastFetch time.Time
 	lastPrune time.Time
@@ -123,10 +126,21 @@ func (r *Runner) fetch(ctx context.Context) error {
 		r.Log.Info("HOPE のトークンが有効になりました")
 		r.pending = append(r.pending, TokenRecoveredNotice(now))
 	}
-	if err == nil {
-		r.Log.Info("HOPE から取得しました", "課題", res.Assignments)
+	if err != nil {
+		return err
 	}
-	return err
+	r.Log.Info("HOPE から取得しました", "課題", res.Assignments)
+
+	if r.Scanner != nil && r.Scanner.Due(now) {
+		sr, serr := r.Scanner.Scan(ctx)
+		if serr != nil {
+			r.Log.Warn("新しい課題を調べられませんでした。次の取得で再試行します", "err", serr)
+		} else {
+			r.Log.Info("新しい課題を調べました", "全課題", len(sr.Assignments), "新しい課題", len(sr.Notifications))
+			r.pending = append(r.pending, sr.Notifications...)
+		}
+	}
+	return nil
 }
 
 // dropFinished は送り終わった・期限切れの通知を pending から外す。

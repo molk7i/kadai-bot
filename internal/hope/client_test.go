@@ -263,3 +263,39 @@ func TestSubmitted(t *testing.T) {
 		}
 	}
 }
+
+func TestCoursesAndCourseAssignments(t *testing.T) {
+	var gotCourseIDs []string
+	c, _ := newTest(t, map[string]func(*http.Request) string{
+		"core_enrol_get_users_courses": func(r *http.Request) string {
+			if r.PostForm.Get("userid") != "42" {
+				t.Errorf("userid = %s", r.PostForm.Get("userid"))
+			}
+			return `[{"id":1,"fullname":"情報システム論","visible":1,"enddate":0,"completed":false},
+{"id":2,"fullname":"","shortname":"OLD","visible":0,"enddate":1700000000}]`
+		},
+		"mod_assign_get_assignments": func(r *http.Request) string {
+			gotCourseIDs = append(gotCourseIDs, r.PostForm.Get("courseids[0]"), r.PostForm.Get("courseids[1]"))
+			return `{"courses":[{"id":1,"fullname":"情報システム論","assignments":[
+{"id":678,"cmid":12345,"name":"レポート課題3","duedate":1764341940,"allowsubmissionsfromdate":0,"intro":"<p>11/28 23:59 まで</p>","timemodified":1764000000}]}],"warnings":[]}`
+		},
+	})
+	cs, err := c.Courses(context.Background(), 42)
+	if err != nil || len(cs) != 2 || !cs[0].Visible || cs[1].Visible || cs[1].Name != "OLD" || cs[1].EndDate.Unix() != 1700000000 || !cs[0].EndDate.IsZero() {
+		t.Fatalf("courses = %+v %v", cs, err)
+	}
+	list, err := c.CourseAssignments(context.Background(), []int{1, 2})
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list = %+v %v", list, err)
+	}
+	a := list[0]
+	if a.ID != 678 || a.CMID != 12345 || a.CourseID != 1 || a.Due.Unix() != 1764341940 || !a.OpenFrom.IsZero() || a.Intro == "" {
+		t.Errorf("a = %+v", a)
+	}
+	if gotCourseIDs[0] != "1" || gotCourseIDs[1] != "2" {
+		t.Errorf("courseids = %v", gotCourseIDs)
+	}
+	if a.URL(c.SiteURL()) != c.BaseURL+"/mod/assign/view.php?id=12345" {
+		t.Errorf("URL = %s", a.URL(c.SiteURL()))
+	}
+}
