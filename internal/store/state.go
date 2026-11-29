@@ -50,11 +50,23 @@ type TokenState struct {
 	LifetimeDays float64   `json:"lifetime_days,omitempty"`
 }
 
-// LinePending は送信中（再送待ち）の LINE の Push（FR-32）。中身は M3 で決める。
+// LinePending は送信中（再送待ち）の LINE の Push（FR-32）。
+// 同じリトライキーと同じ内容で再送すれば、LINE 側で二重に届かない。
 type LinePending struct {
-	RetryKey  string    `json:"retry_key"`
-	CreatedAt time.Time `json:"created_at"`
-	Items     []any     `json:"items"`
+	RetryKey  string        `json:"retry_key"`
+	CreatedAt time.Time     `json:"created_at"`
+	Items     []PendingItem `json:"items"`
+}
+
+// PendingItem は再送待ちの通知 1 件（notify.Notification の保存用の形）。
+type PendingItem struct {
+	Kind      string    `json:"kind"`
+	Key       string    `json:"key"`
+	Title     string    `json:"title"`
+	Lines     []string  `json:"lines,omitempty"`
+	URL       string    `json:"url,omitempty"`
+	Level     int       `json:"level"`
+	ExpiresAt time.Time `json:"expires_at,omitzero"`
 }
 
 // LineUsage は当月の LINE の送信数（FR-33）。

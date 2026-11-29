@@ -12,6 +12,7 @@ import (
 	"github.com/molk7i/kadai-bot/internal/judge"
 	"github.com/molk7i/kadai-bot/internal/notify"
 	"github.com/molk7i/kadai-bot/internal/notify/discord"
+	"github.com/molk7i/kadai-bot/internal/notify/line"
 	"github.com/molk7i/kadai-bot/internal/store"
 	"github.com/molk7i/kadai-bot/internal/token"
 )
@@ -22,7 +23,9 @@ func Senders(cfg *config.Config) []notify.Sender {
 	if cfg.Discord.Enabled() {
 		out = append(out, discord.New(cfg.Discord.WebhookURL))
 	}
-	// LINE は #13 でつなぐ
+	if cfg.LINE.Enabled() {
+		out = append(out, &line.Direct{Client: line.NewClient(cfg.LINE.AccessToken), To: cfg.LINE.To})
+	}
 	return out
 }
 
@@ -52,11 +55,18 @@ func Build(cfg *config.Config, dryRun bool, out io.Writer, log *slog.Logger) (r 
 			router.Routes = append(router.Routes,
 				notify.Route{Sender: &notify.DryRun{Dest: notify.LINE, Out: out}, Events: cfg.LINE.Events})
 		}
-	} else if cfg.Discord.Enabled() {
-		router.Routes = append(router.Routes,
-			notify.Route{Sender: discord.New(cfg.Discord.WebhookURL), Events: cfg.Discord.Events})
+	} else {
+		if cfg.Discord.Enabled() {
+			router.Routes = append(router.Routes,
+				notify.Route{Sender: discord.New(cfg.Discord.WebhookURL), Events: cfg.Discord.Events})
+		}
+		if cfg.LINE.Enabled() {
+			router.Routes = append(router.Routes, notify.Route{
+				Sender: &line.Sender{Client: line.NewClient(cfg.LINE.AccessToken), To: cfg.LINE.To, Store: st, Now: now},
+				Events: cfg.LINE.Events,
+			})
+		}
 	}
-	// LINE は #13 でつなぐ
 
 	r = &Runner{
 		Fetcher: &fetch.Fetcher{Source: client, Store: st, TokenFile: tf, Modules: cfg.TargetModules, Now: now},
