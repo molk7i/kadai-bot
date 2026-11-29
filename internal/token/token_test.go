@@ -56,6 +56,8 @@ func TestDecode(t *testing.T) {
 			passport: "pp", wantTok: "TOKEN123", wantChecked: true, wantOK: true},
 		{name: "Location ヘッダーの行", input: "location: " + good + "\r\n", passport: "pp", wantTok: "TOKEN123", wantChecked: true, wantOK: true},
 		{name: "URL エンコード", input: "moodlemobile://token=" + url.QueryEscape(strings.TrimPrefix(good, "moodlemobile://token=")), passport: "pp", wantTok: "TOKEN123", wantChecked: true, wantOK: true},
+		{name: "Windows が末尾に / を付け足した", input: good + "/", passport: "pp", wantTok: "TOKEN123", wantChecked: true, wantOK: true},
+		{name: "末尾の / ＋改行", input: good + "/\r\n", passport: "pp", wantTok: "TOKEN123", wantChecked: true, wantOK: true},
 		{name: "別の passport", input: good, passport: "other", wantTok: "TOKEN123", wantChecked: true, wantOK: false},
 		{name: "passport 不明", input: good, passport: "", wantTok: "TOKEN123"},
 		{name: "token= が無い", input: "moodlemobile://", wantErr: true},
@@ -125,5 +127,16 @@ func TestFile(t *testing.T) {
 	}
 	if m, _ := (File{Path: filepath.Join(dir, "none")}).ReadMeta(); !m.ObtainedAt.IsZero() {
 		t.Error("無いときは空の Meta")
+	}
+}
+
+func TestDecodeTrailingSlashAllLengths(t *testing.T) {
+	// パディング（=）の数が 0・1・2 のどれでも、付け足された / を取り除いて読めること
+	for _, tok := range []string{"A", "AB", "ABC", "ABCD", "token-with-length-17", "end?"} { // "end?" は base64 の最後が「/」になる
+		in := launchReturn(site, "pp", tok) + "/"
+		d, err := Decode(in, site, "pp")
+		if err != nil || d.Token != tok || !d.SignatureOK {
+			t.Errorf("%q: %+v %v", tok, d, err)
+		}
 	}
 }
