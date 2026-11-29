@@ -81,7 +81,7 @@ func Build(cfg *config.Config, dryRun bool, out io.Writer, log *slog.Logger) (r 
 		Judge: &judge.Judge{
 			Store: st, Router: router, Checker: client,
 			Thresholds: cfg.RemindBefore, Location: cfg.Location, Now: now, Log: log,
-			MorningAt: cfg.DigestTime, NightAt: cfg.NightTime,
+			MorningAt: cfg.DigestTime, NightAt: cfg.NightTime, WeeklyDay: cfg.WeeklyDay, WeeklyAt: cfg.WeeklyTime,
 		},
 		Router:        router,
 		Store:         st,
