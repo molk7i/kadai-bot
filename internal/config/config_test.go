@@ -26,7 +26,7 @@ func TestLoadDefaults(t *testing.T) {
 	if !reflect.DeepEqual(c.TargetModules, []string{"assign"}) {
 		t.Errorf("TargetModules = %v", c.TargetModules)
 	}
-	if !reflect.DeepEqual(c.RemindBefore, []time.Duration{24 * time.Hour, time.Hour}) {
+	if !reflect.DeepEqual(c.RemindBefore, []time.Duration{72 * time.Hour, 24 * time.Hour, time.Hour}) {
 		t.Errorf("RemindBefore = %v", c.RemindBefore)
 	}
 	if c.DigestTime != "07:00" || c.NightTime != "20:00" || c.Location.String() != "Asia/Tokyo" {
@@ -35,7 +35,7 @@ func TestLoadDefaults(t *testing.T) {
 	if !c.Discord.Events.Has("deadline_24h") || !c.Discord.Events.Has(KindNewItem) {
 		t.Error("Discord は既定で all")
 	}
-	if c.LINE.Events.Has("deadline_24h") || !c.LINE.Events.Has("deadline_1h") || !c.LINE.Events.Has(KindTokenExpired) {
+	if c.LINE.Events.Has("deadline_72h") || c.LINE.Events.Has("deadline_24h") || !c.LINE.Events.Has("deadline_1h") || !c.LINE.Events.Has(KindTokenExpired) {
 		t.Errorf("LINE の既定 = %s", c.LINE.Events)
 	}
 	if c.LINE.SavingThreshold != 30 {

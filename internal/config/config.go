@@ -167,7 +167,7 @@ func Load(getenv Getenv) (*Config, error) {
 
 	// 締切前通知
 	seen := map[time.Duration]bool{}
-	for _, s := range splitList(get("REMIND_BEFORE", "24h,1h")) {
+	for _, s := range splitList(get("REMIND_BEFORE", "72h,24h,1h")) {
 		d, err := time.ParseDuration(s)
 		if err != nil || d <= 0 || d%time.Minute != 0 {
 			add(fmt.Errorf("REMIND_BEFORE の値 %q が正しくありません（例: 24h,1h）", s))

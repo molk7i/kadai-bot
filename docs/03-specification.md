@@ -165,6 +165,7 @@ sequenceDiagram
 
 | 種類 ID | 内容 | 緊急度 | 重複防止キー | 有効期限 | 既定の送り先 |
 |---|---|---|---|---|---|
+| `deadline_72h` | 締切 3 日前 | 中 | `deadline:{イベントID}:{締切unix}:72h` | 締切時刻 | Discord |
 | `deadline_24h` | 締切 24 時間前 | 中 | `deadline:{イベントID}:{締切unix}:24h` | 締切時刻 | Discord |
 | `deadline_1h` | 締切 1 時間前 | 高 | `deadline:{イベントID}:{締切unix}:1h` | 締切時刻 | **LINE**, Discord |
 | `digest_morning` | 朝の一覧 | 低 | `digest:morning:{YYYY-MM-DD}` | 指定時刻＋3h | **LINE**, Discord |
@@ -405,7 +406,7 @@ func (h *Handler) Handle(ctx context.Context, req Request) (Response, bool)
 | `HOPE_TOKEN_FILE` | `/data/secrets/hope_token` | | HOPE のトークンの保存先（`token` コマンドが書き込む） |
 | `HOPE_FETCH_INTERVAL` | `20m` | | HOPE からの取得間隔（5m 以上） |
 | `TARGET_MODULES` | `assign` | | 対象にする活動（将来 `assign,quiz` など） |
-| `REMIND_BEFORE` | `24h,1h` | | 締切の何時間前に通知するか |
+| `REMIND_BEFORE` | `72h,24h,1h` | | 締切の何時間前に通知するか（72h は「3日前」と表示） |
 | `DIGEST_TIME` | `07:00` | | 朝の一覧（`off` で無効） |
 | `NIGHT_DIGEST_TIME` | `20:00` | | 夜の一覧（`off` で無効） |
 | `TZ_NAME` | `Asia/Tokyo` | | タイムゾーン |
