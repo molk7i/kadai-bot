@@ -21,6 +21,27 @@ func NewPassport() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
+// decodeBase64 は base64 を読む。Windows は moodlemobile://token=… をアプリに渡すとき、
+// 「token=…」をホスト名とみなして末尾に「/」を付け足すことがあるため、付け足された「/」は取り除いて読む。
+func decodeBase64(enc string) ([]byte, error) {
+	if strings.HasSuffix(enc, "/") {
+		// 付け足された「/」を 1 文字ずつ外し、正しい base64（4 文字単位）になった形を使う
+		// （トークン本体の最後の文字がたまたま「/」の場合も、それは残す）
+		for t := enc[:len(enc)-1]; t != ""; t = t[:len(t)-1] {
+			if raw, err := base64.StdEncoding.DecodeString(t); err == nil {
+				return raw, nil
+			}
+			if !strings.HasSuffix(t, "/") {
+				break
+			}
+		}
+	}
+	if raw, err := base64.StdEncoding.DecodeString(enc); err == nil {
+		return raw, nil
+	}
+	return base64.RawStdEncoding.DecodeString(strings.TrimRight(enc, "="))
+}
+
 // LaunchURL はブラウザで開くログイン URL を返す。
 // ログインが終わると、ブラウザは moodlemobile://token=… に移動しようとする。
 func LaunchURL(siteURL, passport string) string {
@@ -59,12 +80,9 @@ func Decode(input, siteURL, passport string) (Decoded, error) {
 		enc = u
 	}
 	enc = strings.TrimSpace(enc)
-	raw, err := base64.StdEncoding.DecodeString(enc)
+	raw, err := decodeBase64(enc)
 	if err != nil {
-		raw, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(enc, "="))
-		if err != nil {
-			return Decoded{}, fmt.Errorf("トークンを読み取れません（貼り付けた文字列が途中で切れていないか確認してください）")
-		}
+		return Decoded{}, fmt.Errorf("トークンを読み取れません（貼り付けた文字列が途中で切れていないか確認してください）")
 	}
 	parts := strings.Split(string(raw), ":::")
 	if len(parts) < 2 || parts[1] == "" {
