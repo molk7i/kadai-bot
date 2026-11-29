@@ -9,7 +9,7 @@
 | 項目 | 採用 | 理由 |
 |---|---|---|
 | 言語 | Go 1.26 | 参考実装と同じ。単一バイナリで軽く、distroless で動く |
-| Discord | `github.com/bwmarrin/discordgo`（Bot）、Webhook は標準ライブラリ | 参考実装と同じ |
+| Discord | 標準ライブラリだけで実装（Webhook・REST・Gateway の WebSocket） | 使う機能が少なく、外部ライブラリに頼らないほうが安全で軽い |
 | LINE | 標準ライブラリの `net/http` で直接呼ぶ | 使う API が数本だけで、SDK は不要 |
 | 永続化 | JSON ファイル | 1 人用でデータが小さい。DB は不要 |
 | 実行環境 | Docker Compose（distroless/static, nonroot） | サーバーのルールに合わせる |
@@ -49,7 +49,7 @@ kadai-bot/
 | パス | 内容 |
 |---|---|
 | `~/apps/kadai-bot/` | リポジトリの clone、`.env`（600） |
-| `/mnt/data/apps/kadai-bot/` | `state.json`、`reminders.json`、`secrets/`（HOPE のトークン） |
+| `/mnt/data/apps/kadai-bot/` | `state.json`（課題のキャッシュ・送信済み・推定締切・リマインド）、`secrets/`（HOPE のトークン） |
 
 ## 3. 処理の流れ
 
@@ -371,18 +371,23 @@ func (h *Handler) Handle(ctx context.Context, req Request) (Response, bool)
 - `version` はファイル形式の版。知らない版なら起動を止める（将来形式を変えるときは、ここで移行処理を書く）
 - `sent` の記録は、送信から 14 日たったら削除する
 
-### 8.2 reminders.json
+### 8.2 リマインド（state.json の `reminders`・`fired`）
 
 ```json
 {
-  "next_id": 3,
-  "items": [
+  "reminder_seq": 3,
+  "reminders": [
     { "id": 2, "source": "discord", "user_id": "…", "channel_id": "…",
-      "content": "レポート提出", "at": "2026-11-29T09:00:00+09:00", "created_at": "…" }
+      "content": "レポート提出", "at": "2026-11-30T09:00:00+09:00", "created_at": "…" }
   ],
-  "fired": []
+  "fired": { "通知したメッセージ ID": { "id": 1, "content": "洗濯物", "…": "…", "fired_at": "…" } }
 }
 ```
+
+- Bot と判定ループが同じプロセスで書き換えるため、別ファイルにせず `state.json` に置く
+- 予約は 1 人 50 件まで、内容は 200 文字まで
+- `fired` は返信によるスヌーズのため 3 日間残す
+- 送れなかった予約は毎分再送し、1 日たったら諦める
 
 ### 8.3 推定締切（state.json の `inferred`）
 

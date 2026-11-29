@@ -37,9 +37,31 @@ type State struct {
 	// InferredSeq は推定締切に付ける番号（「推定削除 3」で使う）の最後の値
 	InferredSeq int `json:"inferred_seq,omitempty"`
 
+	// リマインド（FR-41）
+	Reminders   []Reminder               `json:"reminders,omitempty"`
+	ReminderSeq int                      `json:"reminder_seq,omitempty"`
+	Fired       map[string]FiredReminder `json:"fired,omitempty"` // 通知したメッセージ ID → 内容（スヌーズ用）
+
 	// LINE（M3 で使う）
 	LinePending *LinePending `json:"line_pending,omitempty"`
 	LineUsage   LineUsage    `json:"line_usage"`
+}
+
+// Reminder はリマインドの予約 1 件。
+type Reminder struct {
+	ID        int       `json:"id"`
+	Source    string    `json:"source"` // "discord"（将来 "line"）
+	UserID    string    `json:"user_id"`
+	ChannelID string    `json:"channel_id"`
+	Content   string    `json:"content"`
+	At        time.Time `json:"at"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// FiredReminder は通知済みのリマインド（返信でスヌーズするために 3 日間残す）。
+type FiredReminder struct {
+	Reminder
+	FiredAt time.Time `json:"fired_at"`
 }
 
 // Inferred は説明文から読み取った締切 1 件。
@@ -121,6 +143,9 @@ func (s *State) ensure() {
 	}
 	if s.Inferred == nil {
 		s.Inferred = map[string]*Inferred{}
+	}
+	if s.Fired == nil {
+		s.Fired = map[string]FiredReminder{}
 	}
 }
 
