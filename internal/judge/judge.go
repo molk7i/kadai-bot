@@ -10,6 +10,7 @@ import (
 
 	"github.com/molk7i/kadai-bot/internal/deadline"
 	"github.com/molk7i/kadai-bot/internal/digest"
+	"github.com/molk7i/kadai-bot/internal/forum"
 	"github.com/molk7i/kadai-bot/internal/hope"
 	"github.com/molk7i/kadai-bot/internal/infer"
 	"github.com/molk7i/kadai-bot/internal/notify"
@@ -105,8 +106,21 @@ func (j *Judge) digests(ctx context.Context, now time.Time) []notify.Notificatio
 			}
 		}
 		out = append(out, digest.Build(d.kind, j.plannable(), scheduled, now, j.Location))
+		if d.kind == digest.Night {
+			out = append(out, j.forumDigest(scheduled)...)
+		}
 	}
 	return out
+}
+
+// forumDigest は夜の一覧と一緒に送る、その日のお知らせのまとめ（新着が無ければ作らない）。
+func (j *Judge) forumDigest(scheduled time.Time) []notify.Notification {
+	var posts []store.ForumPost
+	j.Store.View(func(s *store.State) { posts = append(posts, s.ForumPosts...) })
+	if n, ok := forum.Digest(posts, scheduled); ok {
+		return []notify.Notification{n}
+	}
+	return nil
 }
 
 // plannable は通知の対象にする課題：HOPE のキャッシュ ＋ 説明文から読み取った締切。

@@ -29,6 +29,9 @@ func TestLoadDefaults(t *testing.T) {
 	if !reflect.DeepEqual(c.RemindBefore, []time.Duration{72 * time.Hour, 24 * time.Hour, time.Hour}) {
 		t.Errorf("RemindBefore = %v", c.RemindBefore)
 	}
+	if c.ForumInterval != 3*time.Hour || !c.LINE.Events.Has("forum_digest") || c.LINE.Events.Has("forum_post") {
+		t.Errorf("お知らせの既定: %s", c.ForumInterval)
+	}
 	if c.WeeklyDay != time.Friday || c.WeeklyTime != "20:00" || !c.LINE.Events.Has("digest_weekly") {
 		t.Errorf("週のまとめの既定: %v %s", c.WeeklyDay, c.WeeklyTime)
 	}
@@ -124,6 +127,7 @@ func TestLoadErrors(t *testing.T) {
 		{"閾値が秒単位", map[string]string{"REMIND_BEFORE": "90s"}, "REMIND_BEFORE"},
 		{"時刻の書式", map[string]string{"DIGEST_TIME": "7時"}, "DIGEST_TIME"},
 		{"週のまとめの書式", map[string]string{"WEEKLY_DIGEST": "friday"}, "WEEKLY_DIGEST"},
+		{"お知らせの間隔が短い", map[string]string{"FORUM_INTERVAL": "30m"}, "FORUM_INTERVAL"},
 		{"不明な通知の種類", map[string]string{"LINE_EVENTS": "deadline_1h,deadline_2h"}, "deadline_2h"},
 		{"Bot にチャンネルが無い", map[string]string{"DISCORD_BOT_TOKEN": "x"}, "REMIND_CHANNEL_ID"},
 		{"LINE に宛先が無い", map[string]string{"LINE_CHANNEL_ACCESS_TOKEN": "x"}, "LINE_TO"},

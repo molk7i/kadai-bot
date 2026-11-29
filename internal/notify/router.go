@@ -79,7 +79,7 @@ func (r *Router) pendingFor(dest string, events EventFilter, ns []Notification, 
 	r.Store.View(func(s *store.State) {
 		for _, n := range ns {
 			switch {
-			case n.OnlyTo != "" && n.OnlyTo != dest:
+			case n.OnlyTo != "" && n.OnlyTo != dest, n.NotTo == dest:
 				continue
 			case n.OnlyTo == "" && (events == nil || !events.Has(n.Kind)):
 				continue

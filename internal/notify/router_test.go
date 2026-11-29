@@ -212,3 +212,13 @@ func TestNeedsSending(t *testing.T) {
 		t.Error("Discord は all なので true")
 	}
 }
+
+func TestNotTo(t *testing.T) {
+	e := newEnv(t)
+	d := n("digest_morning", "forum_digest:x")
+	d.NotTo = Discord
+	e.r.Deliver(context.Background(), []Notification{d})
+	if len(e.discord.got) != 0 || len(e.line.got) != 1 {
+		t.Errorf("NotTo の送り先には送らない: discord=%v line=%v", e.discord.got, e.line.got)
+	}
+}

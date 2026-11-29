@@ -47,6 +47,7 @@ type Result struct {
 	First         bool // 初めての検知（通知せず記録だけした）
 	Notifications []notify.Notification
 	Assignments   []hope.CourseAssignment // 履修中の科目の全課題（締切の推定に使う）
+	Courses       map[int]string          // 履修中の科目（ID → 科目名。お知らせの確認に使う）
 }
 
 // Due は前回調べてから Interval たったか。
@@ -71,9 +72,11 @@ func (s *Scanner) Scan(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	var ids []int
+	names := map[int]string{}
 	for _, c := range courses {
 		if active(c, now) {
 			ids = append(ids, c.ID)
+			names[c.ID] = c.Name
 		}
 	}
 	var list []hope.CourseAssignment
@@ -133,7 +136,7 @@ func (s *Scanner) Scan(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{First: first, Notifications: ns, Assignments: list}, nil
+	return Result{First: first, Notifications: ns, Assignments: list, Courses: names}, nil
 }
 
 // Notice は「新しい課題」の通知。

@@ -18,6 +18,8 @@ const (
 	KindDigestMorning = "digest_morning"
 	KindDigestNight   = "digest_night"
 	KindDigestWeekly  = "digest_weekly"
+	KindForumPost     = "forum_post"
+	KindForumDigest   = "forum_digest"
 	KindNewItem       = "new_item"
 	KindTokenExpiring = "token_expiring"
 	KindTokenExpired  = "token_expired"
@@ -32,6 +34,7 @@ type Config struct {
 	MoodleToken   string // トークンファイルが無いときの初期値
 	HopeTokenFile string
 	FetchInterval time.Duration
+	ForumInterval time.Duration // お知らせを調べる間隔（0 なら調べない）
 	TargetModules []string
 
 	RemindBefore []time.Duration // 大きい順
@@ -155,6 +158,17 @@ func Load(getenv Getenv) (*Config, error) {
 		c.FetchInterval = d
 	}
 
+	// お知らせ（E-06）
+	switch v := get("FORUM_INTERVAL", "3h"); {
+	case strings.EqualFold(v, "off"):
+	default:
+		if d, err := time.ParseDuration(v); err != nil || d < time.Hour {
+			add(fmt.Errorf("FORUM_INTERVAL は 1h 以上か off にしてください（%q）", v))
+		} else {
+			c.ForumInterval = d
+		}
+	}
+
 	// 対象の活動
 	for _, m := range splitList(get("TARGET_MODULES", "assign")) {
 		switch m {
@@ -216,7 +230,7 @@ func Load(getenv Getenv) (*Config, error) {
 		To:          get("LINE_TO", ""),
 	}
 	c.LINE.Events, err = parseEvents("LINE_EVENTS", get("LINE_EVENTS",
-		"deadline_1h,digest_morning,digest_night,digest_weekly,new_item,token_expiring,token_expired"), kinds)
+		"deadline_1h,digest_morning,digest_night,digest_weekly,forum_digest,new_item,token_expiring,token_expired"), kinds)
 	add(err)
 	if n, err := strconv.Atoi(get("LINE_SAVING_THRESHOLD", "30")); err != nil || n < 0 {
 		add(errors.New("LINE_SAVING_THRESHOLD は 0 以上の整数にしてください"))
@@ -267,6 +281,7 @@ func (c *Config) Summary() string {
 func (c *Config) knownKinds() map[string]bool {
 	k := map[string]bool{
 		KindDigestMorning: true, KindDigestNight: true, KindDigestWeekly: true, KindNewItem: true,
+		KindForumPost: true, KindForumDigest: true,
 		KindTokenExpiring: true, KindTokenExpired: true,
 	}
 	for _, d := range c.RemindBefore {

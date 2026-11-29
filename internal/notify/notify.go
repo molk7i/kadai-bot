@@ -47,6 +47,8 @@ type Notification struct {
 	AlsoMark []string
 	// OnlyTo が空でなければ、設定に関係なくこの送り先にだけ送る（例: LINE の通数の警告は Discord だけ）。
 	OnlyTo string
+	// NotTo の送り先には送らない（例: お知らせのまとめは、新着ごとに送っている Discord には送らない）。
+	NotTo string
 }
 
 // Expired は now の時点で有効期限を過ぎているか。
