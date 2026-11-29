@@ -16,6 +16,16 @@ import (
 	"github.com/molk7i/kadai-bot/internal/token"
 )
 
+// Senders は設定されている送り先の部品を返す（test コマンド用）。
+func Senders(cfg *config.Config) []notify.Sender {
+	var out []notify.Sender
+	if cfg.Discord.Enabled() {
+		out = append(out, discord.New(cfg.Discord.WebhookURL))
+	}
+	// LINE は #13 でつなぐ
+	return out
+}
+
 // Build は設定から Runner を組み立てる。dryRun なら送らずに out に表示し、状態ファイルのコピーを使う。
 func Build(cfg *config.Config, dryRun bool, out io.Writer, log *slog.Logger) (r *Runner, cleanup func(), err error) {
 	statePath := filepath.Join(cfg.DataDir, "state.json")

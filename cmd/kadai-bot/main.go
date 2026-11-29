@@ -35,6 +35,13 @@ func main() {
 		"run": withConfig(func(cfg *config.Config, c cli.Command, out, errw io.Writer) error {
 			return runService(ctx, cfg, c, out, false)
 		}),
+		"test": withConfig(func(cfg *config.Config, c cli.Command, out, _ io.Writer) error {
+			target := "all"
+			if len(c.Args) > 0 {
+				target = c.Args[0]
+			}
+			return app.SendTest(ctx, app.Senders(cfg), target, time.Now(), cfg.Location, out)
+		}),
 		"once": withConfig(func(cfg *config.Config, c cli.Command, out, errw io.Writer) error {
 			return runService(ctx, cfg, c, out, true)
 		}),
