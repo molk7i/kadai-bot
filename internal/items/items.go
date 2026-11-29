@@ -12,6 +12,7 @@ import (
 	"github.com/molk7i/kadai-bot/internal/config"
 	"github.com/molk7i/kadai-bot/internal/format"
 	"github.com/molk7i/kadai-bot/internal/hope"
+	"github.com/molk7i/kadai-bot/internal/infer"
 	"github.com/molk7i/kadai-bot/internal/notify"
 	"github.com/molk7i/kadai-bot/internal/store"
 )
@@ -42,6 +43,7 @@ type Scanner struct {
 
 // Result は 1 回分の結果。
 type Result struct {
+	First         bool // 初めての検知（通知せず記録だけした）
 	Notifications []notify.Notification
 	Assignments   []hope.CourseAssignment // 履修中の科目の全課題（締切の推定に使う）
 }
@@ -83,8 +85,10 @@ func (s *Scanner) Scan(ctx context.Context) (Result, error) {
 
 	var knownCourses map[int]bool
 	var knownItems map[string]bool
+	first := false
 	s.Store.View(func(st *store.State) {
 		knownCourses, knownItems = copyMap(st.KnownCourses), copyMap(st.KnownItems)
+		first = st.LastScan.IsZero()
 	})
 
 	var ns []notify.Notification
@@ -123,7 +127,7 @@ func (s *Scanner) Scan(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Notifications: ns, Assignments: list}, nil
+	return Result{First: first, Notifications: ns, Assignments: list}, nil
 }
 
 // Notice は「新しい課題」の通知。
@@ -136,6 +140,7 @@ func Notice(a hope.CourseAssignment, siteURL string, now time.Time, loc *time.Lo
 	if a.OpenFrom.After(now) {
 		lines = append(lines, "提出開始: "+format.Due(a.OpenFrom, loc))
 	}
+	lines = append(lines, infer.Describe(a, now, loc)...)
 	return notify.Notification{
 		Kind:      config.KindNewItem,
 		Key:       "new:" + itemKey(a),

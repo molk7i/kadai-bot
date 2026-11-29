@@ -329,6 +329,10 @@ func (h *Handler) Handle(ctx context.Context, req Request) (Response, bool)
 - 条件を満たさないものは「候補」として通知に表示するだけ
 - HOPE 側で締切が設定されたら、推定は破棄して HOPE を優先
 - 説明文の締切が HOPE の締切より **早い** 場合は警告を付け、早いほうも通知対象にする
+- 年が書いていない日付は、課題の更新日時の 14 日前以降でいちばん近い年とする
+- 新しく読み取ったら Discord にだけ知らせる（`inferred`、取り消しは Discord の Bot で行うため）。初めての検知のときは記録だけ
+- 推定締切は「（説明文から推定）」を付けて、締切前通知・朝夜の一覧の対象にする。提出済みなら止める
+- 締切から 2 日たった推定は消す
 
 ## 8. データ仕様
 
@@ -380,9 +384,10 @@ func (h *Handler) Handle(ctx context.Context, req Request) (Response, bool)
 }
 ```
 
-### 8.3 inferred.json
+### 8.3 推定締切（state.json の `inferred`）
 
-推定締切の一覧（番号、コース、課題、推定締切、取り消し済みフラグ）。
+推定締切の一覧（番号、課題、科目、推定締切、HOPE の締切、説明文の抜き出し、取り消し済みフラグ）。キーは `assign:{assignid}`。
+同じプロセスの Discord Bot（「推定削除」）からも書き換えるため、別ファイルにせず `state.json` に置く。
 
 ## 9. 設定（.env）
 
