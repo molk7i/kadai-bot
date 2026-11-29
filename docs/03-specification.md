@@ -165,10 +165,12 @@ sequenceDiagram
 
 | 種類 ID | 内容 | 緊急度 | 重複防止キー | 有効期限 | 既定の送り先 |
 |---|---|---|---|---|---|
+| `deadline_72h` | 締切 3 日前 | 中 | `deadline:{イベントID}:{締切unix}:72h` | 締切時刻 | Discord |
 | `deadline_24h` | 締切 24 時間前 | 中 | `deadline:{イベントID}:{締切unix}:24h` | 締切時刻 | Discord |
 | `deadline_1h` | 締切 1 時間前 | 高 | `deadline:{イベントID}:{締切unix}:1h` | 締切時刻 | **LINE**, Discord |
 | `digest_morning` | 朝の一覧 | 低 | `digest:morning:{YYYY-MM-DD}` | 指定時刻＋3h | **LINE**, Discord |
 | `digest_night` | 夜の一覧 | 低 | `digest:night:{YYYY-MM-DD}` | 指定時刻＋3h | **LINE**, Discord |
+| `digest_weekly` | 週のまとめ（金曜の夜に土曜〜次の日曜） | 低 | `digest:weekly:{YYYY-MM-DD}` | 指定時刻＋3h | **LINE**, Discord |
 | `new_item` | 新しい課題 | 中 | `new:assign:{ID}` | 7 日 | **LINE**, Discord |
 | `token_expiring` | HOPE トークンの失効予告（7 日前） | 中 | `token_expiring:{取得日}` | 失効予定日 | **LINE**, Discord |
 | `token_expired` | HOPE トークン切れ（ログイン URL 付き） | 高 | `token:{検知日}` | なし | **LINE**, Discord |
@@ -183,7 +185,7 @@ sequenceDiagram
 ```env
 # 種類 ID をカンマ区切り。all = 全部、none = 送らない
 DISCORD_EVENTS=all
-LINE_EVENTS=deadline_1h,digest_morning,digest_night,new_item,token_expiring,token_expired
+LINE_EVENTS=deadline_1h,digest_morning,digest_night,digest_weekly,new_item,token_expiring,token_expired
 ```
 
 ### 4.3 共通の通知モデル
@@ -405,9 +407,10 @@ func (h *Handler) Handle(ctx context.Context, req Request) (Response, bool)
 | `HOPE_TOKEN_FILE` | `/data/secrets/hope_token` | | HOPE のトークンの保存先（`token` コマンドが書き込む） |
 | `HOPE_FETCH_INTERVAL` | `20m` | | HOPE からの取得間隔（5m 以上） |
 | `TARGET_MODULES` | `assign` | | 対象にする活動（将来 `assign,quiz` など） |
-| `REMIND_BEFORE` | `24h,1h` | | 締切の何時間前に通知するか |
+| `REMIND_BEFORE` | `72h,24h,1h` | | 締切の何時間前に通知するか（72h は「3日前」と表示） |
 | `DIGEST_TIME` | `07:00` | | 朝の一覧（`off` で無効） |
 | `NIGHT_DIGEST_TIME` | `20:00` | | 夜の一覧（`off` で無効） |
+| `WEEKLY_DIGEST` | `fri 20:00` | | 週のまとめ（土曜〜次の日曜の締切）。`金 20:00` の形でも可。`off` で無効 |
 | `TZ_NAME` | `Asia/Tokyo` | | タイムゾーン |
 | `DATA_DIR` | `/data` | | 状態ファイルの置き場所（コンテナ内） |
 | `DISCORD_WEBHOOK_URL` | | ※ | 通知用 Webhook |
@@ -417,7 +420,7 @@ func (h *Handler) Handle(ctx context.Context, req Request) (Response, bool)
 | `REMIND_MENTION_USERS` | | | 通知時にメンションする人 |
 | `LINE_CHANNEL_ACCESS_TOKEN` | | ※ | 空なら LINE を使わない |
 | `LINE_TO` | | ※ | 宛先の userId（`U` で始まる） |
-| `LINE_EVENTS` | `deadline_1h,digest_morning,digest_night,new_item,token_expiring,token_expired` | | LINE に送る種類 |
+| `LINE_EVENTS` | `deadline_1h,digest_morning,digest_night,digest_weekly,new_item,token_expiring,token_expired` | | LINE に送る種類 |
 | `LINE_SAVING_THRESHOLD` | `30` | | 残りがこれ以下で節約モード |
 
 ※ 送り先は Discord と LINE のどちらか一方以上が必須。LINE を使う場合はトークンと `LINE_TO` の両方が必須。

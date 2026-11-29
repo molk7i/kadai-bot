@@ -94,6 +94,22 @@ func TestPlanSortedAndMinutes(t *testing.T) {
 	}
 }
 
+func TestThreeDays(t *testing.T) {
+	due := time.Date(2026, 12, 4, 23, 59, 0, 0, jst)
+	all := []time.Duration{72 * time.Hour, 24 * time.Hour, time.Hour}
+	got := Plan([]hope.Assignment{assign(1, due)}, all, due.Add(-70*time.Hour), jst)
+	if len(got) != 1 || got[0].Notification.Kind != "deadline_72h" || got[0].Notification.Title != "📅 締切3日前" {
+		t.Fatalf("3 日前: %+v", got)
+	}
+	if got[0].Notification.Level != notify.Medium || got[0].Notification.Lines[2] != "締切: 12/4(金) 23:59（あと 2日22時間）" {
+		t.Errorf("中身: %+v", got[0].Notification)
+	}
+	got = Plan([]hope.Assignment{assign(1, due)}, all, due.Add(-30*time.Minute), jst)
+	if len(got[0].Notification.AlsoMark) != 2 {
+		t.Errorf("1 時間前を送ったら 3 日前・24 時間前も送信済み: %v", got[0].Notification.AlsoMark)
+	}
+}
+
 func TestKeyChangesWhenDueChanges(t *testing.T) {
 	a := assign(1, time.Unix(1000, 0))
 	b := a

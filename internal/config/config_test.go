@@ -26,8 +26,11 @@ func TestLoadDefaults(t *testing.T) {
 	if !reflect.DeepEqual(c.TargetModules, []string{"assign"}) {
 		t.Errorf("TargetModules = %v", c.TargetModules)
 	}
-	if !reflect.DeepEqual(c.RemindBefore, []time.Duration{24 * time.Hour, time.Hour}) {
+	if !reflect.DeepEqual(c.RemindBefore, []time.Duration{72 * time.Hour, 24 * time.Hour, time.Hour}) {
 		t.Errorf("RemindBefore = %v", c.RemindBefore)
+	}
+	if c.WeeklyDay != time.Friday || c.WeeklyTime != "20:00" || !c.LINE.Events.Has("digest_weekly") {
+		t.Errorf("週のまとめの既定: %v %s", c.WeeklyDay, c.WeeklyTime)
 	}
 	if c.DigestTime != "07:00" || c.NightTime != "20:00" || c.Location.String() != "Asia/Tokyo" {
 		t.Errorf("時刻の既定値が違う: %s %s %s", c.DigestTime, c.NightTime, c.Location)
@@ -35,7 +38,7 @@ func TestLoadDefaults(t *testing.T) {
 	if !c.Discord.Events.Has("deadline_24h") || !c.Discord.Events.Has(KindNewItem) {
 		t.Error("Discord は既定で all")
 	}
-	if c.LINE.Events.Has("deadline_24h") || !c.LINE.Events.Has("deadline_1h") || !c.LINE.Events.Has(KindTokenExpired) {
+	if c.LINE.Events.Has("deadline_72h") || c.LINE.Events.Has("deadline_24h") || !c.LINE.Events.Has("deadline_1h") || !c.LINE.Events.Has(KindTokenExpired) {
 		t.Errorf("LINE の既定 = %s", c.LINE.Events)
 	}
 	if c.LINE.SavingThreshold != 30 {
@@ -120,6 +123,7 @@ func TestLoadErrors(t *testing.T) {
 		{"閾値が負", map[string]string{"REMIND_BEFORE": "-1h"}, "REMIND_BEFORE"},
 		{"閾値が秒単位", map[string]string{"REMIND_BEFORE": "90s"}, "REMIND_BEFORE"},
 		{"時刻の書式", map[string]string{"DIGEST_TIME": "7時"}, "DIGEST_TIME"},
+		{"週のまとめの書式", map[string]string{"WEEKLY_DIGEST": "friday"}, "WEEKLY_DIGEST"},
 		{"不明な通知の種類", map[string]string{"LINE_EVENTS": "deadline_1h,deadline_2h"}, "deadline_2h"},
 		{"Bot にチャンネルが無い", map[string]string{"DISCORD_BOT_TOKEN": "x"}, "REMIND_CHANNEL_ID"},
 		{"LINE に宛先が無い", map[string]string{"LINE_CHANNEL_ACCESS_TOKEN": "x"}, "LINE_TO"},
@@ -214,5 +218,18 @@ func TestLoadDotEnv(t *testing.T) {
 	os.WriteFile(bad, []byte("OK=1\nBROKEN\n"), 0o600)
 	if err := LoadDotEnv(bad); err == nil || !strings.Contains(err.Error(), "2 行目") {
 		t.Errorf("壊れた行は行番号付きでエラー: %v", err)
+	}
+}
+
+func TestWeeklyConfig(t *testing.T) {
+	for in, want := range map[string]time.Weekday{"金 21:00": time.Friday, "sun 18:30": time.Sunday, "土曜 09:00": time.Saturday} {
+		c, err := Load(envOf(map[string]string{"WEEKLY_DIGEST": in}))
+		if err != nil || c.WeeklyDay != want || c.WeeklyTime == "" {
+			t.Errorf("%q: %v %v", in, c, err)
+		}
+	}
+	c, _ := Load(envOf(map[string]string{"WEEKLY_DIGEST": "off"}))
+	if c.WeeklyTime != "" {
+		t.Error("off")
 	}
 }
