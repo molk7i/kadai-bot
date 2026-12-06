@@ -33,7 +33,3 @@ docker compose build          # イメージのビルド
 ```
 
 外部ライブラリは使っていません（標準ライブラリのみ）。
-
-## 参考
-
-- [KurenNagata/hope-notifier](https://github.com/KurenNagata/hope-notifier)：HOPE と Discord をつなぐ Bot。設計と API の使い方を参考にしています
